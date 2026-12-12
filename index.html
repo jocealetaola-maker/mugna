@@ -1204,6 +1204,7 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 <div id="modalRoot"></div>
 <div class="toasts" id="toasts"></div>
 
+<script src="stock-count.js"></script>
 <script>
 /* ============================================================
    CONFIG
@@ -1433,6 +1434,7 @@ const SECTIONS = [
   {id:"menu",          label:"Menu",               render:renderMenu},
   {id:"addons",        label:"Add-ons",            render:renderAddons},
   {id:"inventory",     label:"Inventory",          render:renderInventory, staff:true},
+  {id:"stockcount",    label:"Stock count",        render:(r,s)=>typeof renderStockCount==="function"?renderStockCount(r,s):r.append(el("div",{class:"card"},"Stock count needs the internet to load. Reload when you're back online.")), staff:true},
   {id:"analytics",     label:"Product Analytics",  render:renderAnalytics},
   {id:"bizhealth",     label:"Business Health",    render:renderBusinessHealth},
   {id:"account",       label:"My Account",         render:renderAccount, staff:true},
@@ -1450,7 +1452,7 @@ const GROUPS = [
   {id:"sales", short:"Sales",    name:"Sales",              icon:"receipt", items:["pos","reconciliation"]},
   {id:"money", short:"Money",   name:"Money",              icon:"coin",    items:["expenses","opexplan","balancesheet","gcashcheck","books","profit"]},
   {id:"team", short:"Team",    name:"Team",               icon:"people",  items:["myweek","shifts","staffroster","payroll","camera"]},
-  {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["menu","addons","inventory"]},
+  {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["menu","addons","inventory","stockcount"]},
   {id:"reports", short:"Reports",  name:"Reports",            icon:"chart",   items:["salessummary","finance","analytics","bizhealth"]},
   {id:"account", short:"Account",  name:"My Account",         icon:"user",    items:["account"], bottom:true},
   {id:"settings", short:"Settings", name:"Settings",           icon:"gear",    items:["settings","documents"], bottom:true},
@@ -6887,7 +6889,8 @@ function editAddon(a){
 function renderInventory(root){
   root.append(topbar("Inventory","Stock on hand and what each ingredient costs"));
   root.append(el("div",{class:"section-head"}, el("h2",{},"Stock on hand"),
-    isOwner()?el("button",{class:"btn btn-brass btn-sm",onclick:()=>editIngredient()},"+ Ingredient"):null));
+    el("div",{class:"kbar"}, el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("stockcount")},"📋 Count stock"),
+      isOwner()?el("button",{class:"btn btn-brass btn-sm",onclick:()=>editIngredient()},"+ Ingredient"):null)));
   if(!State.data.ingredients.length){ root.append(el("div",{class:"empty"},el("div",{class:"big"},"📦"),"No ingredients yet. Add them with what you pay per pack.")); return; }
   root.append(renderTableControls("inventory","Search stock...",()=>go("inventory")));
   const ings=applySortAndFilter(State.data.ingredients,"inventory",["name","unit"],"name");
