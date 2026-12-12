@@ -1,0 +1,16 @@
+{
+  "id": "./?app=log",
+  "name": "Log expense",
+  "short_name": "Log expense",
+  "description": "Log what you bought for the café, with the receipt photo.",
+  "start_url": "./?app=log",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#241a15",
+  "theme_color": "#241a15",
+  "icons": [
+    { "src": "icons/log-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/log-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

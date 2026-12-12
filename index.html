@@ -11,6 +11,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Café POS" />
 <title>Kaha · Food Business POS</title>
+<script>
+/* Log expense app: cafe.buhat.co/?app=log (or /log) opens straight to the chat-style expense logger.
+   Swap the home-screen name, icon and manifest so "Add to Home Screen" from here makes its own app. */
+window.LOG_APP = /(^|[?&])app=log(&|$)/.test(location.search);
+if (window.LOG_APP) {
+  document.title = "Log expense";
+  document.querySelector('link[rel="manifest"]').setAttribute("href", "manifest-log.webmanifest");
+  document.querySelector('link[rel="apple-touch-icon"]').setAttribute("href", "icons/log-apple-touch-icon.png");
+  document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute("content", "Log expense");
+}
+</script>
 
 <!-- Fonts: Fraunces (display) · Hanken Grotesk (UI) · Spline Sans Mono (figures) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -613,6 +624,7 @@ body{background:var(--paper)}
   input,select,textarea{font-size:16px!important}
   .main{padding:16px 14px 28px}
   body.on-pos .main{padding-bottom:110px}
+  body.log-app .sidenav, body.log-app .navtoggle{display:none !important}
 
   /* top bar */
   .apphead{padding:10px 14px;gap:10px}
@@ -3316,8 +3328,11 @@ function renderHome(){
   updateUserDisplay(); applyBranding(); renderSideNav();
   const h=$(".apphead"); if(h) document.documentElement.style.setProperty("--head-h", h.offsetHeight+"px");
   const want=State.restoreSection; State.restoreSection=null;
-  // Opened from the iPhone icon by an owner: start on the chat-style Log expense screen (once per launch).
-  if(isOwner() && isStandaloneApp() && !State.quickLogLanded){ State.quickLogLanded=true; go("quicklog"); return; }
+  // The Log expense app (cafe.buhat.co/log, ?app=log) always starts on the chat-style logger.
+  if(window.LOG_APP){
+    if(canSee(sectById("quicklog"))){ go("quicklog"); return; }
+    go(isOwner() ? "dashboard" : "pos"); openSection("quicklog"); return;   // asks for the owner PIN first
+  }
   go(want && canSee(sectById(want)) ? want : (isOwner() ? "dashboard" : "pos"));
 }
 
@@ -3342,6 +3357,7 @@ function go(id){
   $("#screen").innerHTML=""; (sectionLocked(id)?renderLocked:s.render)($("#screen"), s); markNav(); window.scrollTo(0,0);
   document.body.classList.remove("nav-open","cart-open");
   document.body.classList.toggle("on-pos", id==="pos");
+  document.body.classList.toggle("log-app", !!window.LOG_APP && id==="quicklog");
   const pt=$("#phoneTitle"); if(pt) pt.textContent=s.label;
   const av=$("#avatarBtn"); if(av) av.textContent=(State.currentUser.name||"?").trim().charAt(0).toUpperCase();
   stackTables($("#screen"));
