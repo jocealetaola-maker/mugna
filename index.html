@@ -4464,7 +4464,7 @@ function closingHandoff({day, counted, shiftId, name}){
     const num=(v,ph)=>el("input",{class:"input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:ph||"₱0",value:v==null?"":v});
     const fl=num(Math.min(lastFloatAmount()||0, counted).toFixed(2));
     const safe=num(), bag=num(), own=num(), bank=num();
-    const ownerNames=[...new Set([...(State.data.partners||[]).map(p=>p.name).filter(Boolean), ...(isOwner()?[State.currentUser.name]:[])])];
+    const ownerNames=[...new Set([...activePartners().map(p=>p.name).filter(Boolean), ...(isOwner()?[State.currentUser.name]:[])])];
     const who=ownerNames.length ? el("select",{class:"input"}, ...ownerNames.map(n=>el("option",{value:n},n))) : el("input",{class:"input",placeholder:"Who took it?"});
     const gBal=num(null,"Balance in the GCash app");
     const noG=el("input",{type:"checkbox"});
@@ -4544,7 +4544,7 @@ function moneyOutModal(){
   const seg=el("div",{class:"seg",style:"margin-bottom:12px;flex-wrap:wrap"});
   const amt=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ amount"});
   const from=el("select",{class:"input"}, ...[["Cash","Cash register"],["GCash","GCash"]].map(([v,l])=>el("option",{value:v},l)));
-  const ownerNames=[...new Set([...(State.data.partners||[]).map(p=>p.name).filter(Boolean), ...(isOwner()?[State.currentUser.name]:[])])];
+  const ownerNames=[...new Set([...activePartners().map(p=>p.name).filter(Boolean), ...(isOwner()?[State.currentUser.name]:[])])];
   const who=ownerNames.length ? el("select",{class:"input"}, ...ownerNames.map(n=>el("option",{value:n},n))) : el("input",{class:"input",placeholder:"Who took it?"});
   const why=el("input",{class:"input",placeholder:"What for? e.g. rent, grocery run"});
   const body=el("div",{});
@@ -4637,7 +4637,7 @@ function clockOutCheck(id,name){
 const ownerPayCfg = () => Array.isArray(cfg().owner_pay) ? cfg().owner_pay : [];
 function ownerPaidFor(pid, week){ return (State.data.owner_pay||[]).filter(p=>p.status==="paid" && (p.partner_id===pid) && p.week_start===week).reduce((a,p)=>a+Number(p.amount||0),0); }
 function ownerPaySetupModal(existing){
-  const ps=(State.data.partners||[]);
+  const ps=activePartners().concat(existing?(State.data.partners||[]).filter(p=>p.id===existing.partner_id&&!activePartners().includes(p)):[]);
   if(!ps.length) return toast("Add the owner under Partners first","bad");
   const sel=el("select",{class:"input"},...ps.map(p=>el("option",{value:p.id,selected:existing&&existing.partner_id===p.id},p.name)));
   const amt=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ per week",value:existing?existing.weekly:""});
@@ -6154,7 +6154,7 @@ function renderQuickLog(root){
   }
   function askPaid(){
     const opts=[["💵 Café cash","Business"],["📱 Café GCash","GCash"],["🏦 Café bank","Bank"]];
-    const mine=(State.data.partners||[]).find(p=>p.name&&me&&p.name.toLowerCase()===me.toLowerCase());
+    const mine=activePartners().find(p=>p.name&&me&&p.name.toLowerCase()===me.toLowerCase());
     if(mine) opts.push(["👛 My own money","Personal"]);
     bot("What did you pay with?", chips(opts,(v,l)=>{ x.source=v; x.partner=v==="Personal"?mine:null; you(l); askPhoto(); }));
   }
@@ -6257,7 +6257,7 @@ function editExpense(e){
   if(e) amt.dataset.touched="1";
   amt.addEventListener("input",()=>{ amt.dataset.touched="1"; });
   const src=el("select",{class:"input"}, ...[["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"],...(e?.source==="Advance"?[["Advance","Old: cash a partner was holding"]]:[])].map(([v,l])=>el("option",{value:v,selected:(e?.source||"Business")===v},l)));
-  const partner=el("select",{class:"input"}, el("option",{value:""},"Which partner?"), ...(State.data.partners||[]).map(p=>el("option",{value:p.id,selected:e?.partner_id===p.id},p.name)));
+  const partner=el("select",{class:"input"}, el("option",{value:""},"Which partner?"), ...(State.data.partners||[]).filter(p=>activePartners().includes(p)||e?.partner_id===p.id).map(p=>el("option",{value:p.id,selected:e?.partner_id===p.id},p.name)));
   const pWrap=field("Paid by", partner, "");
   const pHelp=pWrap.querySelector(".help")||pWrap.appendChild(el("div",{class:"help"}));
   const syncPartner=()=>{ const s=src.value; pWrap.classList.toggle("hide", !["Personal","Advance"].includes(s));
@@ -6340,7 +6340,7 @@ function renderTgPeople(){
   const nameIn=el("input",{class:"input",placeholder:"e.g. Jay"});
   const link=el("select",{class:"input"}, el("option",{value:""},"Not linked"),
     ...(State.data.staff_roster||[]).map(s=>el("option",{value:"s:"+s.id},`Staff: ${s.name}`)),
-    ...(State.data.partners||[]).map(p=>el("option",{value:"p:"+p.id},`Partner: ${p.name}`)));
+    ...activePartners().map(p=>el("option",{value:"p:"+p.id},`Partner: ${p.name}`)));
   link.addEventListener("change",()=>{ if(!nameIn.value.trim()){ const o=link.selectedOptions[0]; if(o&&o.value) nameIn.value=o.textContent.replace(/^(Staff|Partner): /,""); } });
   const draw=rows=>{ list.innerHTML="";
     if(!rows.length) return list.append(el("div",{class:"muted"},"Nobody yet."));
@@ -6885,6 +6885,15 @@ document.addEventListener("click",e=>{
 /* ============================================================
    PROFIT SHARING: partners (names, ownership, capital)
    ============================================================ */
+// Former partners (e.g. investors being paid back) stay in the books and history,
+// but are hidden from the pickers and from the profit split. Kept in settings.config.former_partners (ids).
+function formerPartnerIds(){ const a=cfg().former_partners; return Array.isArray(a)?a:[]; }
+function activePartners(){ const f=new Set(formerPartnerIds()); return (State.data.partners||[]).filter(p=>!f.has(p.id)); }
+async function setFormerPartner(p, former){
+  await reloadSettingsRow();
+  const ids=new Set(formerPartnerIds()); former?ids.add(p.id):ids.delete(p.id);
+  if(await saveSettings({config:{...cfg(), former_partners:[...ids]}})){ toast(former?`${p.name} is now a former partner`:`${p.name} is a partner again`,"ok"); go("profit"); }
+}
 // The partners table's column names vary; use what the rows already have.
 function partnerCols(){
   const keys=new Set(); (State.data.partners||[]).forEach(p=>Object.keys(p).forEach(k=>keys.add(k)));
@@ -6893,22 +6902,23 @@ function partnerCols(){
 }
 function renderProfit(root){
   root.append(topbar("Profit Sharing","Partners, their ownership and the money they put in"));
-  const parts=State.data.partners||[], col=partnerCols();
+  const allParts=State.data.partners||[], parts=activePartners(), former=new Set(formerPartnerIds()), col=partnerCols();
   const totalOwn=parts.reduce((a,p)=>a+(Number(p[col.own])||0),0);
   root.append(el("div",{class:"section-head"},
     el("div",{class:"muted"}, parts.length?`${parts.length} partner(s) · ownership adds up to ${pct(totalOwn)}`:"Add each partner so owner money and Telegram expenses are credited to the right person."),
     el("button",{class:"btn btn-brass btn-sm",onclick:()=>editPartner()},"+ Partner")));
   if(parts.length && Math.abs(totalOwn-100)>0.01)
     root.append(el("div",{class:"notice",style:"margin-bottom:12px"},`Ownership adds up to ${pct(totalOwn)}. It should be 100%.`));
-  if(!parts.length){ root.append(el("div",{class:"card empty"},el("div",{class:"big"},"🤝"),"No partners yet.")); return; }
+  if(!allParts.length){ root.append(el("div",{class:"card empty"},el("div",{class:"big"},"🤝"),"No partners yet.")); return; }
   const t=el("table"); t.append(el("thead",{},el("tr",{},el("th",{},"Partner"),el("th",{class:"num"},"Ownership"),el("th",{class:"num"},"Capital put in"),el("th",{},""))));
   const tb=el("tbody");
-  parts.forEach(p=>tb.append(el("tr",{},
-    el("td",{style:"font-weight:600"},p.name||"—"),
+  allParts.forEach(p=>tb.append(el("tr",former.has(p.id)?{style:"opacity:.6"}:{},
+    el("td",{style:"font-weight:600"},p.name||"—", former.has(p.id)?el("span",{class:"muted",style:"font-weight:400;font-size:12px;margin-left:6px"},"former partner"):null),
     el("td",{class:"num"}, p[col.own]!=null?pct(p[col.own]):"—"),
     el("td",{class:"num"}, p[col.cap]!=null?peso(p[col.cap]):"—"),
     el("td",{}, el("div",{class:"row-actions"},
       el("button",{class:"iconbtn",title:"Edit",onclick:()=>editPartner(p)},"✎"),
+      el("button",{class:"btn btn-ghost btn-sm",onclick:()=>setFormerPartner(p,!former.has(p.id))},former.has(p.id)?"Make partner again":"Mark as former"),
       el("button",{class:"iconbtn",title:"Delete",onclick:()=>confirmDel(p.name||"this partner",async()=>{await del("partners",p.id);await refresh("partners");go("profit");})},"🗑"))))));
   t.append(tb); root.append(el("div",{class:"card",style:"padding:0;overflow:hidden"},el("div",{class:"tbl-wrap"},t)));
   root.append(renderProfitSplit(parts, col));
@@ -7677,7 +7687,7 @@ function advancesOfShift(sh){ return (State.data.cash_advances||[]).filter(a=>a.
 const advOut  = arr => arr.filter(a=>a.kind==="out").reduce((x,a)=>x+Number(a.amount||0),0);
 const advBack = arr => arr.filter(a=>a.kind==="return").reduce((x,a)=>x+Number(a.amount||0),0);
 function partnerCashModal(kind, pid){
-  const partners=State.data.partners||[];
+  const partners=(State.data.partners||[]).filter(p=>activePartners().includes(p)||p.id===pid||(kind!=="out"&&partnerCash(p.id).held>0));
   if(!partners.length) return toast("Add the partners first (Finance → Profit Sharing)","bad");
   const titles={out:"Cash taken out by a partner",return:"Partner returns cash",withdraw:"Partner keeps the leftover"};
   const who=el("select",{class:"input"}, ...partners.map(p=>el("option",{value:p.id,selected:p.id===pid},p.name)));
