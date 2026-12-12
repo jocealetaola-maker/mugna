@@ -1100,6 +1100,29 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .empty .big .di{opacity:.75}
 .fun-tabbar button .tb-e .di{width:1em;height:1em}
 .fun-tabbar button.on .tb-e{color:var(--terra,#c2461b)}
+/* online orders on Sell, and the new-order banner */
+.oo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-bottom:6px;align-items:start}
+.oo-card{display:flex;flex-direction:column;gap:8px;border-left:5px solid var(--sage)}
+.oo-card.deliv{border-left-color:var(--brass)}
+.oo-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.oo-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;background:var(--paper-2,#f3ede1);border-radius:999px;padding:4px 10px}
+.oo-badge .di{width:16px;height:16px;margin:0}
+.oo-name{font-size:16px;line-height:1.25}
+.oo-amt{font-weight:700;font-size:16px}
+.oo-items{font-size:14px}
+.oo-facts{display:flex;flex-direction:column;gap:5px;font-size:13.5px}
+.oo-facts>div{display:flex;gap:7px;align-items:flex-start}
+.oo-facts .di{flex:none;width:17px;height:17px;margin-top:1px;color:var(--bean)}
+.oo-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+.oo-alert{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;align-items:center;gap:12px;background:#241a15;color:#fff;border-radius:18px;padding:12px 14px 12px 16px;box-shadow:0 18px 40px -12px rgba(0,0,0,.5);max-width:calc(100vw - 24px);animation:ooIn .35s ease}
+.oo-alert .oo-bell .di{width:28px;height:28px;color:#f3b07a;margin:0;animation:ooRing 1s ease 3}
+.oo-alert .oo-txt{display:flex;flex-direction:column;min-width:0}
+.oo-alert .oo-txt span{font-size:13.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oo-alert .oo-ok{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3)}
+@keyframes ooIn{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes ooRing{0%,100%{transform:rotate(0)}20%{transform:rotate(14deg)}40%{transform:rotate(-12deg)}60%{transform:rotate(8deg)}80%{transform:rotate(-4deg)}}
+/* sidebar: drawn icons */
+.side-btn .side-ico.drawn .di{width:100%;height:100%;margin:0;vertical-align:0;stroke-width:1.8}
 /* customer feedback (order page) */
 .cfb-list{display:flex; flex-direction:column; gap:10px; margin-top:14px}
 .cfb-item{display:flex; flex-direction:column; gap:6px}
@@ -2170,19 +2193,86 @@ function isActiveSale(s){ return (s.status||"completed")!=="cancelled"; }
    ============================================================ */
 let SALES_PAY_FILTER = "all";
 
+function isOnlineOrder(p){ return /^Online:/.test(p&&p.label||""); }
+function parkedTotal(p){ return (p.items||[]).reduce((a,i)=>a+i.qty*Number(i.price),0)-Number(p.discount||0)+Number(p.tip||0); }
+function onlineFields(p){ const f={}; String(p.note||"").split("\n").slice(1).forEach(l=>{ const i=l.indexOf(": "); if(i>0) f[l.slice(0,i)]=l.slice(i+2); }); return f; }
 function drawParked(wrap){
   wrap.innerHTML="";
-  const rows=State.data.parked_orders||[];
+  const all=State.data.parked_orders||[];
+  const online=all.filter(isOnlineOrder).sort((a,b)=>String(a.created_at||"").localeCompare(String(b.created_at||"")));
+  const rows=all.filter(p=>!isOnlineOrder(p));
+  const dIc=n=>window.DrawnIcons?DrawnIcons.icon(n):document.createTextNode("");
+  if(online.length){
+    wrap.append(el("div",{class:"help",style:"margin-bottom:6px"},`Online orders (${online.length}) · oldest first`));
+    const grid=el("div",{class:"oo-grid"});
+    online.forEach(p=>{
+      const f=onlineFields(p), deliv=/·\s*Delivery$/.test(p.label)||!!f["Delivery"];
+      const when=f["Delivery"]||f["Pickup"]||"";
+      const items=(p.items||[]).map(i=>`${i.qty}× ${i.name}${(i.addons||[]).length?" ("+i.addons.map(a=>a.name).join(", ")+")":""}`).join(" · ");
+      const t=p.created_at?new Date(p.created_at).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}):"";
+      const facts=el("div",{class:"oo-facts"});
+      [["clock",(deliv?"Deliver ":"Pickup ")+(when||"as soon as possible")],
+       deliv?["map-pin",[f["Address"],f["Landmark"]&&("near "+f["Landmark"])].filter(Boolean).join(" · ")]:null,
+       f["Mobile"]?["phone",f["Mobile"]]:null,
+       f["GCash ref"]?["device-mobile","GCash ref "+f["GCash ref"].replace(/\s*\(.*\)$/,"")+" · check it came in"]:(f["Payment"]?["cash",f["Payment"].replace(/^says /,"Says ")]:null),
+       f["Note"]?["notes",f["Note"]]:null].filter(Boolean).forEach(([icn,txt])=>facts.append(el("div",{},dIc(icn),el("span",{},txt))));
+      const copyMaxim=()=>{ const txt=[p.customer_name, f["Mobile"], f["Address"], f["Landmark"]?("Landmark: "+f["Landmark"]):null].filter(Boolean).join("\n");
+        try{ navigator.clipboard.writeText(txt); toast("Copied name, number and address for Maxim","ok"); }catch(_){ toast("Couldn't copy","bad"); } };
+      grid.append(el("div",{class:"card oo-card"+(deliv?" deliv":"")},
+        el("div",{class:"oo-top"}, el("span",{class:"oo-badge"},dIc(deliv?"motorbike":"shopping-bag"),deliv?"Delivery":"Pickup"),
+          el("span",{class:"oo-amt mono"},peso(parkedTotal(p)))),
+        el("strong",{class:"oo-name"},String(p.label).replace(/^Online:\s*/,"").replace(/\s*·\s*(Delivery|Pickup)$/,"")),
+        el("div",{class:"oo-items"},items, t?el("span",{class:"muted"},` · ordered ${t}`):null),
+        facts,
+        canWrite()?el("div",{class:"oo-acts"},
+          el("button",{class:"btn btn-brass btn-sm",onclick:()=>resumeParked(p)},"Ring up"),
+          deliv?el("button",{class:"btn btn-ghost btn-sm",onclick:copyMaxim},"Copy for Maxim"):null,
+          el("button",{class:"btn btn-ghost btn-sm",onclick:()=>confirmDel(p.label||"this online order",async()=>{await del("parked_orders",p.id);await refresh("parked_orders");drawParked(wrap);})},"Remove")):null));
+    });
+    wrap.append(grid);
+  }
   if(!rows.length)return;
-  wrap.append(el("div",{class:"help",style:"margin-bottom:6px"},"Parked orders — tap to resume"));
+  wrap.append(el("div",{class:"help",style:"margin:10px 0 6px"},"Parked orders — tap to resume"));
   const strip=el("div",{class:"kbar"});
   rows.forEach(p=>{
-    const tot=(p.items||[]).reduce((a,i)=>a+i.qty*Number(i.price),0)-Number(p.discount||0)+Number(p.tip||0);
+    const tot=parkedTotal(p);
     strip.append(el("div",{class:"chip",style:"gap:8px"},
       el("span",{onclick:canWrite()?()=>resumeParked(p):null,style:canWrite()?"cursor:pointer":""}, `${p.label||"Order"} · ${peso(tot)}`),
       canWrite()?el("button",{class:"iconbtn",style:"padding:1px 6px",title:"Discard",onclick:()=>confirmDel(p.label||"this parked order",async()=>{await del("parked_orders",p.id);await refresh("parked_orders");drawParked(wrap);})},"✕"):null));
   });
   wrap.append(strip);
+}
+
+/* new online orders: a sound and a banner on this device */
+const OO_SEEN_KEY="buhat_online_seen"; const OO_CHIMED=new Set();
+function ooChime(){
+  try{ const C=window.AudioContext||window.webkitAudioContext; if(!C) return; const ctx=ooChime.ctx||(ooChime.ctx=new C()); if(ctx.state==="suspended") ctx.resume();
+    [0,0.5,1.0].forEach(off=>[[880,0],[1318.5,0.16]].forEach(([fq,d])=>{ const o=ctx.createOscillator(), g=ctx.createGain(); o.type="sine"; o.frequency.value=fq;
+      const t0=ctx.currentTime+off+d; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.35,t0+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+0.32);
+      o.connect(g).connect(ctx.destination); o.start(t0); o.stop(t0+0.35); }));
+  }catch(_){}
+}
+function checkOnlineAlerts(){
+  const online=(State.data.parked_orders||[]).filter(isOnlineOrder); let seen;
+  try{ seen=JSON.parse(localStorage.getItem(OO_SEEN_KEY)||"null"); }catch(_){ seen=null; }
+  if(!Array.isArray(seen)){ try{ localStorage.setItem(OO_SEEN_KEY,JSON.stringify(online.map(p=>p.id))); }catch(_){} return; }
+  const fresh=online.filter(p=>!seen.includes(p.id)); if(!fresh.length) return;
+  if(fresh.some(p=>!OO_CHIMED.has(p.id))){ ooChime(); fresh.forEach(p=>OO_CHIMED.add(p.id)); }
+  if(document.body.classList.contains("kiosk-on")) return;   // don't show customer details on the self-serve screen
+  showOnlineBanner(fresh);
+  try{ localStorage.setItem(OO_SEEN_KEY,JSON.stringify([...seen,...fresh.map(p=>p.id)].slice(-300))); }catch(_){}
+}
+function showOnlineBanner(fresh){
+  let b=$("#ooAlert"); const prev=b?Number(b.dataset.n||0):0; if(b) b.remove();
+  const n=prev+fresh.length, last=fresh[fresh.length-1];
+  const deliv=/·\s*Delivery$/.test(last.label||"");
+  const who=String(last.label||"").replace(/^Online:\s*/,"").replace(/\s*·\s*(Delivery|Pickup)$/,"");
+  b=el("div",{id:"ooAlert",class:"oo-alert",role:"alert","data-n":String(n)},
+    el("span",{class:"oo-bell"},window.DrawnIcons?DrawnIcons.icon("bell"):""),
+    el("div",{class:"oo-txt"}, el("strong",{}, n>1?`${n} new online orders`:"New online order"), el("span",{}, `${who} · ${deliv?"Delivery":"Pickup"} · ${peso(parkedTotal(last))}`)),
+    el("button",{class:"btn btn-brass btn-sm",onclick:()=>{ b.remove(); if(State.section!=="pos") go("pos"); setTimeout(()=>{ const w=$("#parkedWrap"); if(w) w.scrollIntoView({behavior:"smooth",block:"center"}); },200); }},"Open Sell"),
+    el("button",{class:"btn btn-sm oo-ok",onclick:()=>b.remove()},"OK"));
+  document.body.append(b);
 }
 
 /* ============================================================
@@ -2890,6 +2980,7 @@ function renderSettings(root){
     ["camera",    "Counter camera",     "Record the counter",       settingsCamera],
     ["expenses",  "Expense categories", "Used when logging spend",  settingsCategories],
     ["gcash",     "GCash fee",          "Cash in / cash out",       settingsGcash],
+    ["online",    "Online orders",      "Hours, delivery, GCash",   settingsOnline],
     ["telegram",  "Telegram",           "Alerts and expenses bot",  renderTelegramSettings],
   ];
   if(State.v>=11) tabs.push(["tgpeople","Expense logging","Who can use the bot", renderTgPeople]);
@@ -3078,6 +3169,27 @@ function settingsCategories(){
   ], ()=>saveSettings({config:{...cfg(), expense_categories:ta.value.split(",").map(s=>s.trim()).filter(Boolean)}}));
 }
 
+function settingsOnline(){
+  const oo=cfg().online_orders||{};
+  const on=el("input",{type:"checkbox",checked:oo.enabled!==false});
+  const open=el("input",{class:"input",type:"time",value:oo.open||"16:00"});
+  const close=el("input",{class:"input",type:"time",value:oo.close||"09:00"});
+  const deliv=el("input",{type:"checkbox",checked:oo.delivery!==false});
+  const num=el("input",{class:"input",type:"tel",value:oo.gcash_number??"0951-751-6681",placeholder:"09XX XXX XXXX"});
+  const nm=el("input",{class:"input",value:oo.gcash_name??"Mugnâ",placeholder:"Name on the GCash account"});
+  const url="https://cafe.buhat.co/order.html";
+  const share=el("div",{class:"notice",style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px"},
+    el("span",{},"Order page link to post on Facebook and Instagram: ", el("strong",{class:"mono"},url)),
+    el("button",{class:"btn btn-ghost btn-sm",type:"button",onclick:()=>{ try{ navigator.clipboard.writeText(url); toast("Link copied","ok"); }catch(_){ toast("Couldn't copy, select the link instead","bad"); } }},"Copy link"));
+  return settingsCard("Online orders","For the order page customers use from Facebook or Instagram. Orders arrive on Sell with a sound and a banner.",
+    [el("label",{class:"check"},on," Take online orders now (turn this off if you close early)"),
+     el("div",{class:"form-row"}, field("Opens at",open), field("Last order at",close,"Davao time. It can run past midnight, for example 4:00 PM to 9:00 AM.")),
+     el("label",{class:"check",style:"margin-top:10px"},deliv," Offer delivery by Maxim (customer pays GCash first and pays the rider's fee)"),
+     el("div",{class:"form-row"}, field("GCash number for delivery orders",num,"Delivery only shows on the order page once this is filled in."), field("GCash account name",nm)),
+     share],
+    ()=>{ if(!open.value||!close.value){ toast("Please set both times","bad"); return false; }
+      return saveSettings({config:{...cfg(), online_orders:{enabled:on.checked, open:open.value, close:close.value, delivery:deliv.checked, gcash_number:num.value.trim(), gcash_name:nm.value.trim()}}}); });
+}
 function settingsGcash(){
   const gf=cfg().gcash_fee||{mode:"free",value:1,round:true};
   const mode=el("select",{class:"input"}, ...[["free","Free (no fee)"],["percent","Percentage of the amount"],["fixed","Fixed amount per transaction"]].map(([v,l])=>el("option",{value:v,selected:(gf.mode||"free")===v},l)));
@@ -3369,7 +3481,11 @@ const ICONS = {
   gear:'<path d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L2 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z"/><circle cx="12" cy="12" r="3.2" style="fill:var(--ico-cut)"/>',
   help:'<circle cx="12" cy="12" r="10"/><path d="M9.2 9.2a2.9 2.9 0 1 1 3.9 2.7c-.7.3-1.1.9-1.1 1.7v.6" style="stroke:var(--ico-cut)" stroke-width="2" fill="none"/><circle cx="12" cy="17.3" r="1.2" style="fill:var(--ico-cut)"/>'
 };
-const icon = n => { const sp=el("span",{class:"side-ico","aria-hidden":"true"}); sp.innerHTML=`<svg viewBox="0 0 24 24" fill="currentColor">${ICONS[n]||""}</svg>`; return sp; };
+const SIDE_DRAWN = { grid:"home", receipt:"receipt", coin:"coin", people:"users", cup:"coffee", chart:"trending-up", user:"user", gear:"settings", help:"help-circle" };
+const icon = n => { const sp=el("span",{class:"side-ico","aria-hidden":"true"});
+  if(window.DrawnIcons && SIDE_DRAWN[n]){ sp.classList.add("drawn"); sp.append(DrawnIcons.icon(SIDE_DRAWN[n])); }
+  else sp.innerHTML=`<svg viewBox="0 0 24 24" fill="currentColor">${ICONS[n]||""}</svg>`;
+  return sp; };
 
 function renderSideNav(){
   const nav=$("#sideNav"); if(!nav) return; nav.innerHTML="";
@@ -7456,7 +7572,7 @@ async function restoreSession(){
     if(BUHAT.deviceInfo && w.cafe_id!==BUHAT.deviceInfo.cafe.id){ clearSession(); return false; }
     BUHAT.cafe = (s.cafe && s.cafe.id===w.cafe_id) ? s.cafe : (BUHAT.cafe && BUHAT.cafe.id===w.cafe_id ? BUHAT.cafe : {id:w.cafe_id, name:""});
     State.acct.token=s.token;
-    try{ await loadAll(); }catch(_){}
+    try{ await loadAll(); checkOnlineAlerts(); }catch(_){}
   } else if(State.acct.installed && s.token){
     try{ const w=await rpc("rpc_whoami",{p_token:s.token}); if(!w||!w.ok){ clearSession(); return false; } }
     catch(_){ /* rpc_whoami not installed yet: trust the saved session until it expires */ }
@@ -9115,7 +9231,7 @@ async function refreshRecon(){ await Promise.all(RECON_TABLES.filter(t=>t in Sta
 let SYNCING=false;
 async function syncNow(){
   if(SYNCING||!State.currentUser) return; SYNCING=true;
-  try{ await Promise.all(SYNC_TABLES.map(t=>refresh(t))); softRerender(); }catch(_){}
+  try{ await Promise.all(SYNC_TABLES.map(t=>refresh(t))); checkOnlineAlerts(); softRerender(); }catch(_){}
   SYNCING=false;
 }
 function softRerender(){
@@ -9400,7 +9516,7 @@ async function boot(){
 async function legacyBoot(){
   $("#loadingView").classList.add("hide");
   $("#authView").classList.remove("hide");
-  try { await loadAll(); } catch(_) {}
+  try { await loadAll(); checkOnlineAlerts(); } catch(_) {}
   renderUserSelection();
   restoreSession();
 }
