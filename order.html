@@ -393,12 +393,12 @@ function feedbackPane(){
   let rating=0;
   const stars=el("div",{class:"stars"});
   for(let i=1;i<=5;i++){const s=el("span",{"aria-label":i+" star"+(i>1?"s":""),onclick:()=>{rating=i;[...stars.children].forEach((x,ix)=>x.classList.toggle("on",ix<i));}},ic("star"));stars.append(s);}
-  const cm=el("textarea",{class:"inp",style:"min-height:90px",placeholder:"How was your visit? (optional)"});
-  const nm=el("input",{class:"inp",placeholder:"Name (optional)"});
+  const cm=el("textarea",{class:"inp",style:"min-height:90px",placeholder:"How was your visit? (optional)",maxLength:500});
+  const nm=el("input",{class:"inp",placeholder:"Name (optional)",maxLength:40,value:(typeof ORDER!=="undefined"&&ORDER&&ORDER.name)||""});
   const btn=el("button",{class:"btn btn-sun btn-block",style:"margin-top:12px",onclick:async()=>{
     if(!rating)return toast("Tap the stars to rate");
     btn.disabled=true;
-    try{const {error}=await sb.from("feedback").insert({rating,comment:cm.value.trim()||null,name:nm.value.trim()||null}); if(error)throw error;
+    try{const {error}=await sb.rpc("order_page_feedback",{p_rating:rating,p_comment:cm.value.trim()||null,p_name:nm.value.trim()||null}); if(error)throw error;
       c.innerHTML=`<div class="center" style="padding:14px"><div class="bigicon" id="fbThanks"></div><h3 style="justify-content:center">Thank you!</h3><p class="muted">We read every bit of feedback.</p></div>`; $("#fbThanks").append(ic("heart-handshake"));
     }catch(e){toast("Couldn't send — "+e.message);btn.disabled=false;}
   }},"Send feedback");

@@ -1100,6 +1100,18 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .empty .big .di{opacity:.75}
 .fun-tabbar button .tb-e .di{width:1em;height:1em}
 .fun-tabbar button.on .tb-e{color:var(--terra,#c2461b)}
+/* customer feedback (order page) */
+.cfb-list{display:flex; flex-direction:column; gap:10px; margin-top:14px}
+.cfb-item{display:flex; flex-direction:column; gap:6px}
+.cfb-top{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap}
+.cfb-stars{display:inline-flex; gap:2px; color:var(--line)}
+.cfb-stars svg{width:20px; height:20px}
+.cfb-stars .on{color:var(--brass); fill:var(--brass)}
+.cfb-item.low{border-left:4px solid var(--clay)}
+.cfb-comment{font-size:15.5px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere}
+.cfb-meta{font-size:12.5px; color:var(--bean)}
+.cfb-empty{text-align:center; padding:28px 16px}
+.cfb-empty svg{width:42px; height:42px; color:var(--brass)}
 </style>
 </head>
 <body>
@@ -1447,6 +1459,7 @@ const SECTIONS = [
   {id:"stockcount",    label:"Stock count",        render:(r,s)=>typeof renderStockCount==="function"?renderStockCount(r,s):r.append(el("div",{class:"card"},"Stock count needs the internet to load. Reload when you're back online.")), staff:true},
   {id:"analytics",     label:"Product Analytics",  render:renderAnalytics},
   {id:"bizhealth",     label:"Business Health",    render:renderBusinessHealth},
+  {id:"custfeedback",  label:"Customer feedback",  render:renderCustomerFeedback},
   {id:"account",       label:"My Account",         render:renderAccount, staff:true},
   {id:"settings",      label:"Settings",           render:renderSettings},
   {id:"documents",     label:"Files & Contracts",  render:renderDocuments},
@@ -1463,7 +1476,7 @@ const GROUPS = [
   {id:"money", short:"Money",   name:"Money",              icon:"coin",    items:["expenses","opexplan","balancesheet","gcashcheck","books","profit"]},
   {id:"team", short:"Team",    name:"Team",               icon:"people",  items:["myweek","shifts","staffroster","payroll","camera"]},
   {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["menu","addons","inventory","stockcount"]},
-  {id:"reports", short:"Reports",  name:"Reports",            icon:"chart",   items:["salessummary","finance","analytics","bizhealth"]},
+  {id:"reports", short:"Reports",  name:"Reports",            icon:"chart",   items:["salessummary","finance","analytics","bizhealth","custfeedback"]},
   {id:"account", short:"Account",  name:"My Account",         icon:"user",    items:["account"], bottom:true},
   {id:"settings", short:"Settings", name:"Settings",           icon:"gear",    items:["settings","documents"], bottom:true},
   {id:"help", short:"Help",     name:"Help",               icon:"help",    items:["help","notebook","support","feedback"], bottom:true},
@@ -9837,9 +9850,62 @@ const APP_LOOK = {
   settings:{emo:"⚙️",cls:"c-settings",name:"Settings",sub:"Café setup and files"},
   help:{emo:"💬",cls:"c-help",name:"Help",sub:"Guides, notes and support"},
 };
+/* ---------- Customer feedback (sent from the online order page) ---------- */
+let CFB_FILTER="all", CFB_RANGE="30";
+function cfbStars(n){
+  const w=el("span",{class:"cfb-stars","aria-label":`${n} out of 5 stars`});
+  for(let i=1;i<=5;i++){ const ic=window.DrawnIcons?DrawnIcons.icon("star",i<=n?"on":""):document.createTextNode(""); w.append(ic); }
+  return w;
+}
+async function renderCustomerFeedback(root){
+  root.append(topbar("Customer feedback","What customers said on the online order page, newest first"));
+  const body=el("div",{},el("div",{class:"card muted"},"Loading feedback…")); root.append(body);
+  let rows=[];
+  try{
+    const {data,error}=await scoped(sb.from("feedback").select("id,rating,comment,name,created_at")).order("created_at",{ascending:false}).limit(500);
+    if(error) throw error; rows=data||[];
+  }catch(e){ body.innerHTML=""; body.append(el("div",{class:"card"},"Couldn't load feedback: "+e.message)); return; }
+  const draw=()=>{
+    body.innerHTML="";
+    const since=CFB_RANGE==="all"?null:new Date(Date.now()-Number(CFB_RANGE)*864e5);
+    const inRange=rows.filter(r=>!since||new Date(r.created_at)>=since);
+    const rated=inRange.filter(r=>r.rating);
+    const avg=rated.length?rated.reduce((a,r)=>a+r.rating,0)/rated.length:0;
+    const low=inRange.filter(r=>r.rating&&r.rating<=2).length;
+    const withC=inRange.filter(r=>r.comment).length;
+    const rc=rangeChips(CFB_RANGE,v=>{CFB_RANGE=v;draw();}); rc.style.marginBottom="12px"; body.append(rc);
+    body.append(el("div",{class:"grid cols-4 kpis"},
+      kpiCard("Average rating", rated.length?avg.toFixed(1)+" / 5":"–", avg>=4?"in":(rated.length&&avg<3?"out":""), rated.length?`from ${rated.length} rating${rated.length>1?"s":""}`:"no ratings yet"),
+      kpiCard("Feedback", String(inRange.length), "", CFB_RANGE==="all"?"all time":`last ${CFB_RANGE} days`),
+      kpiCard("With comments", String(withC), "", "customers who wrote something"),
+      kpiCard("1 or 2 stars", String(low), low?"out":"", low?"worth a look":"none")));
+    const chips=el("div",{class:"kbar",style:"margin-top:14px"});
+    [["all","All"],["5","5 stars"],["4","4 stars"],["3","3 stars"],["low","1–2 stars"],["comments","With comments"]].forEach(([v,l])=>
+      chips.append(el("button",{class:"chip"+(CFB_FILTER===v?" on":""),onclick:()=>{CFB_FILTER=v;draw();}},l)));
+    body.append(chips);
+    const shown=inRange.filter(r=> CFB_FILTER==="all"?true : CFB_FILTER==="low"?(r.rating&&r.rating<=2) : CFB_FILTER==="comments"?!!r.comment : r.rating===Number(CFB_FILTER));
+    const list=el("div",{class:"cfb-list"});
+    if(!shown.length){
+      const e=el("div",{class:"card cfb-empty"});
+      if(window.DrawnIcons) e.append(DrawnIcons.icon("message-circle"));
+      e.append(el("h3",{style:"justify-content:center;margin-top:8px"}, rows.length?"Nothing matches this filter":"No feedback yet"),
+        el("p",{class:"muted"}, rows.length?"Try another filter or a longer time range.":"When a customer rates their visit after ordering online, it shows up here."));
+      list.append(e);
+    } else shown.forEach(r=>{
+      const d=new Date(r.created_at);
+      list.append(el("div",{class:"card cfb-item"+(r.rating&&r.rating<=2?" low":"")},
+        el("div",{class:"cfb-top"}, cfbStars(r.rating||0), el("span",{class:"cfb-meta"}, fmtDate(d)+" · "+d.toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}))),
+        r.comment?el("div",{class:"cfb-comment"},r.comment):el("div",{class:"muted",style:"font-size:13.5px"},"No comment, just a rating"),
+        el("div",{class:"cfb-meta"}, r.name?("From "+r.name):"No name given")));
+    });
+    body.append(list);
+  };
+  draw();
+}
+
 const SECTION_EMO = { apphome:"🏠", dashboard:"📊", quicklog:"🧾", pos:"☕", reconciliation:"🧮", salessummary:"🗓️", finance:"⚖️",
   opexplan:"👜", expenses:"📒", balancesheet:"🏦", books:"💼", gcashcheck:"📱", profit:"🤝", myweek:"📅", shifts:"⏱️",
-  staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", stockcount:"🔢", analytics:"📈", bizhealth:"❤️",
+  staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", stockcount:"🔢", analytics:"📈", bizhealth:"❤️", custfeedback:"⭐",
   account:"🙂", settings:"⚙️", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
 
 function funGreeting(){
