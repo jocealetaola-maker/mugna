@@ -2637,7 +2637,7 @@ function editSale(s){
   const pg=el("div",{class:"pay-grid"});
   const gEdit=el("input",{class:"input",type:"number",step:"0.01",min:"0",value:s.gcash_amount??"",placeholder:"₱ part paid by GCash"});
   const gWrap=field("GCash part",gEdit,"The rest of the bill was paid in cash."); gWrap.classList.toggle("hide",pay!=="Split");
-  [...["Cash","GCash","Card","Bank"],...(State.v>=15?["Split"]:[])].forEach(p=>{const b=el("button",{class:"chip"+(pay===p?" on":""),onclick:()=>{pay=p;$$(".chip",pg).forEach(x=>x.classList.remove("on"));b.classList.add("on"); gWrap.classList.toggle("hide",pay!=="Split");}},p==="Split"?"Cash + GCash":p);pg.append(b);});
+  [...noBank(["Cash","GCash","Card","Bank"],pay),...(State.v>=15?["Split"]:[])].forEach(p=>{const b=el("button",{class:"chip"+(pay===p?" on":""),onclick:()=>{pay=p;$$(".chip",pg).forEach(x=>x.classList.remove("on"));b.classList.add("on"); gWrap.classList.toggle("hide",pay!=="Split");}},p==="Split"?"Cash + GCash":p);pg.append(b);});
   const body=el("div",{},
     field("Date & Time of Sale", dateIn),
     field("Payment Method",pg), gWrap, field("Tip",tipIn), field("Note",noteIn));
@@ -2930,6 +2930,7 @@ function settingsReminders(){
   const eMin=el("select",{class:"input"}, ...[[30,"Every 30 minutes"],[60,"Every hour"],[90,"Every 90 minutes"],[120,"Every 2 hours"]].map(([v,l])=>el("option",{value:v,selected:(Number(r.expense_prompt_mins)||60)===v},l)));
   const cOn=el("input",{type:"checkbox",checked:r.clockout_check!==false});
   const gapIn=el("input",{class:"input",type:"number",step:"1",min:"1",inputmode:"numeric",value:moneyGap()});
+  const bankIn=el("input",{type:"checkbox",checked:cafeHasBank()});
   const oc=ordersCfg();
   const oPrompt=el("input",{type:"checkbox",checked:oc.prompt});
   const oPrint=el("select",{class:"input"},...[["off","Don't print (use the 🖨 button when needed)"],["auto","Print every sale (this device's printer)"],["rawbt","Print every sale to a thermal printer (RawBT app)"]].map(([v,l])=>el("option",{value:v,selected:oc.print===v},l)));
@@ -2968,7 +2969,8 @@ function settingsReminders(){
       el("label",{class:"check-row"},eOn,el("span",{},"Ask “is everything logged?” while staff are clocked in")),
       field("How often",eMin),
       el("label",{class:"check-row"},cOn,el("span",{},"Ask before the clock-out count")),
-      field("Alert me when cash or GCash is off by at least (₱)",gapIn,"Shows as a red flag on the dashboard, and goes to your alert link if you set one.")),
+      field("Alert me when cash or GCash is off by at least (₱)",gapIn,"Shows as a red flag on the dashboard, and goes to your alert link if you set one."),
+      el("label",{class:"check",style:"margin-top:8px"}, bankIn, " This café has a bank account (off hides every bank choice)")),
     el("div",{class:"color-group"},
       el("h4",{},"🔔 Clock alarm"),
       el("p",{},"Shouts on the POS tablet until the person on shift clocks in, and again at the end of the shift until they clock out. Keep the tablet on with the app open and the volume up."),
@@ -2983,7 +2985,7 @@ function settingsReminders(){
       expense_prompt:eOn.checked, expense_prompt_mins:Number(eMin.value)||60, clockout_check:cOn.checked,
       alarm_on:aOn.checked, alarm_in_after:Math.max(0,Number(aIn.value)||0), alarm_out_after:Math.max(0,Number(aOut.value)||0),
       alarm_repeat:Number(aRep.value)||60, alarm_in_text:aInTxt.value.trim()||ALARM_DEFAULTS.alarm_in_text, alarm_out_text:aOutTxt.value.trim()||ALARM_DEFAULTS.alarm_out_text,
-      alarm_in_url:urls.in, alarm_out_url:urls.out}, money_alerts:{...(cfg().money_alerts||{}), gap:Math.max(1,Number(gapIn.value)||200)}}}));
+      alarm_in_url:urls.in, alarm_out_url:urls.out}, money_alerts:{...(cfg().money_alerts||{}), gap:Math.max(1,Number(gapIn.value)||200)}, has_bank:!!bankIn.checked}}));
 }
 
 function settingsCategories(){
@@ -4380,6 +4382,16 @@ const moneyGap = () => { const v=Number((cfg().money_alerts||{}).gap); return v>
 const moneyLog = () => Array.isArray(cfg().money_log) ? cfg().money_log : [];
 const r2m = n => Math.round((Number(n)||0)*100)/100;
 const ML_ACCT = {Cash:"Cash register", GCash:"GCash", Bank:"Bank"};
+/* Does this café use a bank account? Settings → "This café has a bank account" decides; until it is set,
+   yes only if bank was used for an expense or a sale in the last 120 days. No bank → bank choices are hidden. */
+function cafeHasBank(){
+  const c=cfg().has_bank; if(typeof c==="boolean") return c;
+  const since=localISO(new Date(Date.now()-120*864e5));
+  return (State.data.expenses||[]).some(e=>e.source==="Bank" && String(e.spent_at||"").slice(0,10)>=since)
+      || (State.data.sales||[]).some(x=>x.payment_method==="Bank" && String(x.sold_at||x.created_at||"").slice(0,10)>=since);
+}
+/* drop "Bank" from a list of choices (["Bank","label"] pairs or plain values), keeping the one already chosen */
+function noBank(list, keep){ return cafeHasBank() ? list : list.filter(x=>{ const v=Array.isArray(x)?x[0]:x; return v!=="Bank" || v===keep; }); }
 async function reloadSettingsRow(){
   try{
     const {data}= cafeId()
@@ -4508,7 +4520,7 @@ function closingHandoff({day, counted, shiftId, name}){
         field(`Leave in the drawer for tomorrow (${fmtDate(nextDay)})`, fl, "Saved as tomorrow's float."),
         el("div",{class:"form-row"}, field("Kept in the café safe",safe), field("Put in the OPEX bag",bag)),
         el("div",{class:"form-row"}, field("Handed to an owner",own), field("Who",who)),
-        field("Deposited to the bank",bank),
+        cafeHasBank()?field("Deposited to the bank",bank):null,
         left, fillRest,
         el("div",{class:"tear",style:"margin:14px 0"}),
         field("Café GCash balance now", gBal, "Open the café GCash app and type the balance you see."), gOut,
@@ -4557,7 +4569,7 @@ function closingHandoff({day, counted, shiftId, name}){
 
 /* ---------- Money out: every peso that leaves needs a reason ---------- */
 function moneyOutModal(){
-  const kinds=[["expense","🧾 Paid for something"],["owner","👤 An owner took it"],["bank","🏦 Put in the bank"],["swap","🔁 Customer GCash cash-in / out"],["change","🪙 Took back my change money"]];
+  const kinds=[["expense","🧾 Paid for something"],["owner","👤 An owner took it"],...(cafeHasBank()?[["bank","🏦 Put in the bank"]]:[]),["swap","🔁 Customer GCash cash-in / out"],["change","🪙 Took back my change money"]];
   let kind="expense";
   const seg=el("div",{class:"seg",style:"margin-bottom:12px;flex-wrap:wrap"});
   const amt=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ amount"});
@@ -4672,7 +4684,7 @@ function ownerPaySetupModal(existing){
 function ownerPayModal(o){
   const paid=ownerPaidFor(o.partner_id,PAY_WEEK), left=Math.max(0,Number(o.weekly)-paid);
   const amt=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",value:left||""});
-  const m=el("select",{class:"input"},el("option",{value:"Cash"},"Cash register"),el("option",{value:"GCash"},"GCash"),el("option",{value:"Bank"},"Bank"));
+  const m=el("select",{class:"input"},...noBank([["Cash","Cash register"],["GCash","GCash"],["Bank","Bank"]]).map(([v,l])=>el("option",{value:v},l)));
   const date=el("input",{class:"input",type:"date",value:todayISO()});
   const note=el("input",{class:"input",placeholder:"Optional"});
   openModal({title:`Pay ${o.name} · ${weekLabel(PAY_WEEK)}`,body:el("div",{},
@@ -4969,7 +4981,7 @@ function expBulkBar(rows, redraw){
   const sel=(opts,ph)=>el("select",{class:"input"},el("option",{value:""},ph),...opts.map(([v,l])=>el("option",{value:v},l)));
   const cat=sel(cats.map(c=>[c,c]),"Category: no change");
   const sup=el("input",{class:"input",placeholder:"Supplier: no change",maxLength:80});
-  const src=sel([["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"],["Advance","Cash with a partner"]],"Paid from: no change");
+  const src=sel(noBank([["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"],["Advance","Cash with a partner"]]),"Paid from: no change");
   const par=sel((State.data.partners||[]).map(p=>[p.id,p.name]),"Which partner?");
   const st=sel([["approved","Approved"],["pending","Pending"],["rejected","Rejected"]],"Status: no change");
   const parWrap=el("div",{class:"hide"},par);
@@ -5915,7 +5927,7 @@ function renderBooks(root){
   if(!acctGate(root)) return;
   if(!State.acct.start_date){ root.append(el("div",{class:"notice"},"Switch on the books first, under Where the money is."), el("button",{class:"btn btn-brass",style:"margin-top:10px",onclick:()=>go("balancesheet")},"Set up the books")); return; }
 
-  const methodSel=()=>el("select",{class:"input"}, ...[["Cash","Cash register"],["GCash","GCash"],["Bank","Bank"]].map(([v,l])=>el("option",{value:v},l)));
+  const methodSel=()=>el("select",{class:"input"}, ...noBank([["Cash","Cash register"],["GCash","GCash"],["Bank","Bank"]]).map(([v,l])=>el("option",{value:v},l)));
   const dateIn=()=>el("input",{class:"input",type:"date",value:todayISO()});
   const amtIn=()=>el("input",{class:"input",type:"number",step:"0.01",min:"0",placeholder:"₱"});
   function form(title, fields, submit, label){
@@ -5933,7 +5945,7 @@ function renderBooks(root){
   const actions=el("div",{class:"kbar",style:"margin-bottom:16px"},
     el("button",{class:"btn btn-brass btn-sm",onclick:()=>openOwnerMoneyModal("in")},"＋ Add my money"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openOwnerMoneyModal("out")},"− Take money home"),
-    el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{const d=dateIn(),a=amtIn(),f=methodSel(),t=methodSel(),fee=el("input",{class:"input",type:"number",step:"0.01",value:"0"}); t.value="Bank";
+    el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{const d=dateIn(),a=amtIn(),f=methodSel(),t=methodSel(),fee=el("input",{class:"input",type:"number",step:"0.01",value:"0"}); t.value=cafeHasBank()?"Bank":"GCash";
       form("Move money",[["Date",d],["Amount (₱)",a],["From",f],["To",t],["Fee (₱)",fee]],
         ()=>acctCall("rpc_transfer",{p_date:d.value,p_from:f.value,p_to:t.value,p_amount:parseFloat(a.value),p_fee:parseFloat(fee.value)||0}),"Move");}},"⇄ Move money"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{const d=dateIn(),a=amtIn(),m=methodSel();
@@ -6171,7 +6183,7 @@ function renderQuickLog(root){
     bot("Which kind of expense is it?", chips(cats.map(c=>[c,c]),v=>{ x.category=v; you(v); askPaid(); }));
   }
   function askPaid(){
-    const opts=[["💵 Café cash","Business"],["📱 Café GCash","GCash"],["🏦 Café bank","Bank"]];
+    const opts=[["💵 Café cash","Business"],["📱 Café GCash","GCash"],...(cafeHasBank()?[["🏦 Café bank","Bank"]]:[])];
     const mine=activePartners().find(p=>p.name&&me&&p.name.toLowerCase()===me.toLowerCase());
     if(mine) opts.push(["👛 My own money","Personal"]);
     bot("What did you pay with?", chips(opts,(v,l)=>{ x.source=v; x.partner=v==="Personal"?mine:null; you(l); askPhoto(); }));
@@ -6274,7 +6286,7 @@ function editExpense(e){
   const amt=el("input",{class:"input",type:"number",step:"0.01",value:e?.amount??"",placeholder:"₱"});
   if(e) amt.dataset.touched="1";
   amt.addEventListener("input",()=>{ amt.dataset.touched="1"; });
-  const src=el("select",{class:"input"}, ...[["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"],...(e?.source==="Advance"?[["Advance","Old: cash a partner was holding"]]:[])].map(([v,l])=>el("option",{value:v,selected:(e?.source||"Business")===v},l)));
+  const src=el("select",{class:"input"}, ...[...noBank([["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"]],e?.source),...(e?.source==="Advance"?[["Advance","Old: cash a partner was holding"]]:[])].map(([v,l])=>el("option",{value:v,selected:(e?.source||"Business")===v},l)));
   const partner=el("select",{class:"input"}, el("option",{value:""},"Which partner?"), ...(State.data.partners||[]).filter(p=>activePartners().includes(p)||e?.partner_id===p.id).map(p=>el("option",{value:p.id,selected:e?.partner_id===p.id},p.name)));
   const pWrap=field("Paid by", partner, "");
   const pHelp=pWrap.querySelector(".help")||pWrap.appendChild(el("div",{class:"help"}));
@@ -6321,7 +6333,7 @@ function restock(i){
   const upHint=()=>{ hint.textContent=`In stock now: ${fmtQty(i.stock_qty??0,i.unit)}`+(qty()?` → ${fmtQty(Number(i.stock_qty||0)+qty(),i.unit)}`:""); };
   add.addEventListener("input",upHint); drawMode();
   const cost=el("input",{class:"input",type:"number",step:"0.01",placeholder:"₱ total paid (optional)"});
-  const src=el("select",{class:"input"}, ...[["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"]].map(([v,l])=>el("option",{value:v},l)));
+  const src=el("select",{class:"input"}, ...noBank([["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"]]).map(([v,l])=>el("option",{value:v},l)));
   const upCost=el("input",{type:"checkbox"}); const upRow=el("label",{class:"check hide"}, upCost, " Update this ingredient's cost to the price paid");
   cost.addEventListener("input",()=>upRow.classList.toggle("hide", !(parseFloat(cost.value)>0) || State.v<11));
   openModal({title:"Restock "+i.name, body:el("div",{}, modeBox, field("How much was added",add), hint,
@@ -6749,7 +6761,7 @@ function openOwnerMoneyModal(kind, pre={}){
   if(!ownerTok()){ promptPIN(tok=>{ State.acct.ownerToken=tok; openOwnerMoneyModal(kind, pre); }); return; }
   const isIn=kind!=="out";
   const d=el("input",{class:"input",type:"date",value:todayISO()}), a=el("input",{class:"input",type:"number",step:"0.01",min:"0",placeholder:"₱"});
-  const mth=el("select",{class:"input"}, ...[["Cash","Cash register"],["GCash","GCash"],["Bank","Bank"]].map(([v,l])=>el("option",{value:v},l)));
+  const mth=el("select",{class:"input"}, ...noBank([["Cash","Cash register"],["GCash","GCash"],["Bank","Bank"]]).map(([v,l])=>el("option",{value:v},l)));
   const x=el("input",{class:"input",placeholder:isIn?"e.g. Top-up to cover rent":"e.g. Took cash home"});
   if(pre.amount) a.value=Number(pre.amount).toFixed(2);
   if(pre.note) x.value=pre.note;
@@ -8196,7 +8208,7 @@ function partsModal(s){
 function payRestModal(s){
   const bal=balanceOf(s);
   let mode="rest";
-  const src=el("select",{class:"input"},...PAY_SRC.map(([v,l])=>el("option",{value:v},l)));
+  const src=el("select",{class:"input"},...noBank(PAY_SRC).map(([v,l])=>el("option",{value:v},l)));
   const amt=el("input",{class:"input",type:"number",step:"0.01",min:"0",max:String(bal),inputmode:"decimal",value:bal.toFixed(2)});
   const date=el("input",{class:"input",type:"date",value:todayISO(),max:todayISO()});
   const note=el("input",{class:"input",placeholder:"Optional"});
@@ -8221,12 +8233,12 @@ function markPaidModal(s){
   if(State.v>=21 && partsOf(s).length) return payRestModal(s);
   const net=Math.round(Number(s.net)*100)/100;
   let mode="one";
-  const m=el("select",{class:"input"},...PAY_SRC.map(([v,l])=>el("option",{value:v},l)));
+  const m=el("select",{class:"input"},...noBank(PAY_SRC).map(([v,l])=>el("option",{value:v},l)));
   const lines=[{method:"Cash",amount:""},{method:"GCash",amount:""}];
   const splitBox=el("div",{class:"hide"}), sumOut=el("div",{class:"help",style:"margin-top:6px"});
   const drawSplit=()=>{ splitBox.innerHTML="";
     lines.forEach((ln,i)=>{
-      const sel=el("select",{class:"input",onchange:e=>{ln.method=e.target.value;}},...PAY_SRC.map(([v,l])=>el("option",{value:v,selected:ln.method===v},l)));
+      const sel=el("select",{class:"input",onchange:e=>{ln.method=e.target.value;}},...noBank(PAY_SRC,ln.method).map(([v,l])=>el("option",{value:v,selected:ln.method===v},l)));
       const amt=el("input",{class:"input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱",value:ln.amount,
         oninput:e=>{ ln.amount=e.target.value;
           if(lines.length===2 && i===0){ const rest=Math.round((net-(parseFloat(ln.amount)||0))*100)/100; lines[1].amount=rest>0?rest.toFixed(2):""; const o=splitBox.querySelectorAll("input")[1]; if(o) o.value=lines[1].amount; }
@@ -8234,7 +8246,7 @@ function markPaidModal(s){
       splitBox.append(el("div",{class:"split-row"}, sel, amt,
         lines.length>2?el("button",{class:"iconbtn",type:"button","aria-label":"Remove",onclick:()=>{lines.splice(i,1); drawSplit();}},"✕"):el("span")));
     });
-    splitBox.append(el("button",{class:"btn btn-ghost btn-sm",type:"button",onclick:()=>{lines.push({method:"Bank",amount:""}); drawSplit();}},"+ Add another"), sumOut);
+    splitBox.append(el("button",{class:"btn btn-ghost btn-sm",type:"button",onclick:()=>{lines.push({method:cafeHasBank()?"Bank":"GCash",amount:""}); drawSplit();}},"+ Add another"), sumOut);
     upd();
   };
   const upd=()=>{ const tot=lines.reduce((a,l)=>a+(parseFloat(l.amount)||0),0); const left=Math.round((net-tot)*100)/100;
@@ -8242,7 +8254,7 @@ function markPaidModal(s){
   const seg=el("div",{class:"seg",role:"group","aria-label":"How was it paid"});
   const oneBox=el("div",{},field("Paid from",m));
   const partAmt=el("input",{class:"input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱"});
-  const partSrc=el("select",{class:"input"},...PAY_SRC.map(([v,l])=>el("option",{value:v},l)));
+  const partSrc=el("select",{class:"input"},...noBank(PAY_SRC).map(([v,l])=>el("option",{value:v},l)));
   const partDate=el("input",{class:"input",type:"date",value:todayISO(),max:todayISO()});
   const partNote=el("input",{class:"input",placeholder:"Optional, e.g. advance"});
   const partBox=el("div",{class:"hide"}, el("div",{class:"form-row"}, field("Amount paid now",partAmt), field("Paid from",partSrc)),
