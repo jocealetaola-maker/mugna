@@ -6674,11 +6674,22 @@ function expensesOfShift(sh){
   return (State.data.expenses||[]).filter(e=> e.shift_id ? e.shift_id===sh.id
     : (State.v<6 && (d=>d>=tin&&d<=tout)(new Date(e.created_at))));
 }
+// Overlapping shifts share one drawer, held by whoever clocked in first. A shift that clocked out
+// while that person was still on (so it didn't count) never held the cash: returns who did.
+function sharedDrawerWith(sh){
+  if(!sh.time_out || sh.counted_cash!=null || sh.expected_cash!=null) return null;
+  const tin=new Date(sh.time_in), out=new Date(sh.time_out);
+  const holder=(State.data.shifts||[]).filter(x=>x.id!==sh.id && new Date(x.time_in)<tin && (!x.time_out || new Date(x.time_out)>out))
+    .sort((a,b)=>new Date(a.time_in)-new Date(b.time_in))[0];
+  if(!holder) return null;
+  if(salesOfShift(sh).some(isCashSale) || expensesOfShift(sh).some(isRegisterExpense) || swapsOfShift(sh).length) return null;
+  return holder;
+}
 // Opening cash: the previous shift's count that business day, else the day's float
 function openingForShift(sh){
   const day=shiftDay(sh);
   const endT=sh.time_out?new Date(sh.time_out):new Date();
-  const prev=(State.data.shifts||[]).filter(x=>x.id!==sh.id && shiftDay(x)===day && x.time_out && new Date(x.time_in)<new Date(sh.time_in) && new Date(x.time_out)<=new Date(+endT+3e5))
+  const prev=(State.data.shifts||[]).filter(x=>x.id!==sh.id && shiftDay(x)===day && x.time_out && new Date(x.time_in)<new Date(sh.time_in) && new Date(x.time_out)<=new Date(+endT+3e5) && !sharedDrawerWith(x))
       .sort((a,b)=>new Date(b.time_out)-new Date(a.time_out))[0];
   if(prev){
     if(prev.counted_cash!=null) return {amount:Number(prev.counted_cash), source:`Handed over from ${prev.name}`};
@@ -8564,25 +8575,27 @@ function renderReconciliation(root){
       // what the sum gives today: differs from the count when something was added, edited or cancelled afterwards
       const drift = counted ? r2(c.expected-exp) : 0;
       const nowVar = counted ? r2(Number(sh.counted_cash)-c.expected) : null, nowRes = counted ? resultOf(nowVar) : null;
+      const shared = closed&&!counted ? sharedDrawerWith(sh) : null;
       tb.append(el("tr",{},
         el("td",{style:"font-weight:600"},sh.name),
         el("td",{class:"muted",style:"white-space:nowrap"},`${tm(sh.time_in)} – ${closed?tm(sh.time_out):"now"}`),
-        el("td",{class:"num"}, el("div",{},peso(counted&&sh.opening_cash!=null?sh.opening_cash:c.opening)), el("div",{class:"muted",style:"font-size:11.5px"},(counted&&sh.opening_source)||c.opening_source)),
+        shared?el("td",{class:"num muted"},"—"):el("td",{class:"num"}, el("div",{},peso(counted&&sh.opening_cash!=null?sh.opening_cash:c.opening)), el("div",{class:"muted",style:"font-size:11.5px"},(counted&&sh.opening_source)||c.opening_source)),
         el("td",{class:"num"},peso(c.cash_sales)), el("td",{class:"num"},peso(c.cash_expenses)),
         el("td",{class:"num"}, (c.swap_in||c.swap_out)?money(c.swap_in-c.swap_out):"—"),
         showBag?el("td",{class:"num"}, c.opex_bag?peso(c.opex_bag):"—"):null,
         showP?el("td",{class:"num"}, (c.partner_out||c.partner_back)?money(c.partner_back-c.partner_out):"—"):null,
-        el("td",{class:"num",style:"font-weight:600"},peso(exp),
+        shared?el("td",{class:"num muted"},"—"):el("td",{class:"num",style:"font-weight:600"},peso(exp),
           Math.abs(drift)>=0.01?el("div",{class:"muted",style:"font-size:11.5px;font-weight:400",title:"A sale, expense or swap on this shift was added, changed or cancelled after the count."},`Now ${peso(c.expected)}`):null),
         el("td",{class:"num"}, counted?peso(sh.counted_cash):"—"),
         el("td",{}, !closed?el("span",{class:"tag fixed"},"On shift")
+          : shared?el("span",{class:"tag cash",title:"Clocked out while this person still held the drawer, so their sales and expenses are counted on that shift."},`Shared ${shared.name}'s drawer`)
           : counted?el("div",{}, el("span",{class:"result-tag "+res,style:"font-size:13px;padding:3px 10px"}, RECON_LABEL(res,varc)),
               Math.abs(drift)>=0.01?el("div",{class:"muted",style:"font-size:11.5px;margin-top:3px"},`Now: ${RECON_LABEL(nowRes,nowVar)}`):null)
           : el("span",{class:"tag onetime"},"Not counted"))));
     });
     t.append(tb); card.append(el("div",{class:"tbl-wrap"},t));
   }
-  root.append(el("p",{class:"help",style:"margin-top:8px"},"Each shift starts with the cash the previous shift counted; the first shift starts with the day's float. Sales after midnight stay on the shift's business day. \"Now\" shows the sum again when a sale, expense or swap changed after the count."));
+  root.append(el("p",{class:"help",style:"margin-top:8px"},"Each shift starts with the cash the previous shift counted; the first shift starts with the day's float. When shifts overlap, the drawer stays with whoever clocked in first: everyone's sales and expenses go on that shift, and the drawer is counted whenever the person holding it clocks out. Sales after midnight stay on the shift's business day. \"Now\" shows the sum again when a sale, expense or swap changed after the count."));
 
   // GCash cash-in / cash-out for the day
   const daySwaps=(State.data.cash_swaps||[]).filter(x=>swapDay(x)===day).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
