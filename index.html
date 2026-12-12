@@ -922,6 +922,175 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .side-tab.active .side-btn{background:var(--side-active,var(--brass));color:var(--side-active-text,var(--on-accent,#fff))}
 .side-tab.active .side-label small{color:var(--side-active-text,var(--on-accent,#fff))}
 .side-tab.active .side-ico{--ico-cut:var(--side-active,var(--brass))}
+/* ============ Fun skin (Dec 2026): app-style home, playful cards, customer menu ============ */
+:root{ --radius:18px; --radius-sm:12px; --fun-ease:cubic-bezier(.2,.9,.3,1.25) }
+.card{border-radius:var(--radius)}
+.btn{border-radius:14px;transition:transform .12s var(--fun-ease),box-shadow .15s ease,background .15s ease}
+.btn:active,.chip:active,.prod:active,.app-ico:active,.fun-hero:active{transform:scale(.96)}
+.chip{transition:transform .12s var(--fun-ease)}
+/* side menu: each main tab gets its own colored icon bubble */
+.side-ico{border-radius:9px;padding:4px;box-sizing:content-box;background:var(--grp-soft,transparent);color:var(--grp,currentColor);--ico-cut:var(--grp-soft,var(--card))}
+.side-tab.active .side-ico{background:rgba(255,255,255,.22);color:inherit;--ico-cut:var(--side-active,var(--brass))}
+.side-tab[data-group="dash"]{--grp:#2f9488;--grp-soft:#dcf1ee}
+.side-tab[data-group="sales"]{--grp:#d35e2a;--grp-soft:#fbe5d9}
+.side-tab[data-group="money"]{--grp:#3f8a55;--grp-soft:#dff0e2}
+.side-tab[data-group="team"]{--grp:#3f7fc4;--grp-soft:#dde9f7}
+.side-tab[data-group="products"]{--grp:#c7861f;--grp-soft:#f8ebd2}
+.side-tab[data-group="reports"]{--grp:#7c5cc4;--grp-soft:#ebe4f8}
+.side-tab[data-group="account"]{--grp:#5f6b7a;--grp-soft:#e7eaee}
+.side-tab[data-group="settings"]{--grp:#5f6b7a;--grp-soft:#e7eaee}
+.side-tab[data-group="help"]{--grp:#c9536d;--grp-soft:#f8e0e6}
+/* POS cards without a photo: a colored band with the category's emoji, not a big gray box */
+.prod .ph.ph-none{height:64px!important;font-size:30px;background:var(--cat-soft,var(--paper-2))!important;display:grid;place-items:center}
+
+/* ---- App home ---- */
+.fun-home{max-width:1080px;margin:0 auto}
+.fun-hello{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:4px 0 22px}
+.fun-hello h1{font-family:var(--disp);font-size:clamp(28px,4.4vw,42px);line-height:1.05;margin:0}
+.fun-hello .fun-sub{color:var(--bean);font-size:15px;margin-top:6px}
+.fun-hero-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:28px}
+.fun-hero{position:relative;overflow:hidden;border:0;border-radius:24px;padding:20px 20px 18px;min-height:132px;text-align:left;color:#fff;
+  display:flex;flex-direction:column;justify-content:flex-end;gap:4px;box-shadow:0 10px 24px -12px rgba(36,26,21,.45);cursor:pointer;transition:transform .14s var(--fun-ease)}
+.fun-hero .fh-emo{position:absolute;right:14px;top:10px;font-size:54px;line-height:1;transform:rotate(8deg);filter:drop-shadow(0 4px 8px rgba(0,0,0,.18))}
+.fun-hero .fh-t{font-family:var(--disp);font-size:24px;font-weight:600;line-height:1.1}
+.fun-hero .fh-s{font-size:13.5px;opacity:.88;max-width:24ch}
+.fun-hero.h-sell{background:linear-gradient(135deg,#e0743a,#c2461b)}
+.fun-hero.h-kiosk{background:linear-gradient(135deg,#3b9c8f,#24756b)}
+.fun-hero.h-log{background:linear-gradient(135deg,#e5b047,#c98a16)}
+.fun-sec-t{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--bean);margin:0 2px 14px}
+.app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:22px 14px;margin-bottom:30px}
+.app-ico{display:flex;flex-direction:column;align-items:center;gap:9px;border:0;background:none;padding:4px;cursor:pointer;color:var(--ink);transition:transform .14s var(--fun-ease);position:relative}
+.app-ico .ai-sq{width:84px;height:84px;border-radius:26px;display:grid;place-items:center;font-size:40px;line-height:1;
+  background:linear-gradient(150deg,var(--c1),var(--c2));box-shadow:0 8px 18px -10px var(--c2),inset 0 1px 0 rgba(255,255,255,.35)}
+.app-ico .ai-l{font-weight:600;font-size:14.5px;text-align:center;line-height:1.2}
+.app-ico .ai-n{font-size:12px;color:var(--bean);margin-top:-6px}
+.app-ico .pro-tag{position:absolute;top:0;right:14px}
+@media(hover:hover){ .app-ico:hover .ai-sq{transform:translateY(-2px) rotate(-2deg)} .app-ico .ai-sq{transition:transform .18s var(--fun-ease)} .fun-hero:hover{transform:translateY(-2px)} }
+.c-dash{--c1:#4fb3a6;--c2:#2a8a7e}.c-sales{--c1:#ee8a52;--c2:#cf5524}.c-money{--c1:#6cbf7d;--c2:#3b8a52}.c-team{--c1:#6aa6e6;--c2:#3c78bd}
+.c-products{--c1:#f2bf5b;--c2:#cf8a1c}.c-reports{--c1:#a68ae0;--c2:#7353bd}.c-account{--c1:#9aa5b3;--c2:#5f6b7a}.c-settings{--c1:#8d97a6;--c2:#4f5a68}
+.c-help{--c1:#ee8da0;--c2:#c5506a}.c-log{--c1:#f0c65f;--c2:#c98a16}.c-kiosk{--c1:#5cc0b2;--c2:#2a8a7e}
+/* folder sheet */
+.fun-folder-back{position:fixed;inset:0;z-index:120;background:rgba(27,19,15,.38);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;place-items:center;padding:20px;animation:funFade .15s ease}
+.fun-folder{width:min(560px,100%);background:var(--card);border-radius:30px;padding:22px 22px 26px;box-shadow:0 30px 60px -20px rgba(0,0,0,.4);animation:funPop .22s var(--fun-ease)}
+.fun-folder h2{font-family:var(--disp);font-size:26px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+.fun-folder .ff-sub{color:var(--bean);font-size:14px;margin-bottom:18px}
+.fun-folder .app-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));margin:0}
+.fun-folder .app-ico .ai-sq{width:72px;height:72px;border-radius:22px;font-size:34px}
+.fun-folder .ff-close{float:right;border:0;background:var(--paper-2);width:36px;height:36px;border-radius:50%;font-size:16px;cursor:pointer}
+@keyframes funPop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+@keyframes funFade{from{opacity:0}to{opacity:1}}
+@keyframes funUp{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+.fun-home .fun-hero,.fun-home .app-ico{animation:funUp .32s var(--fun-ease) both}
+/* phone tab bar */
+.fun-tabbar{display:none}
+@media (max-width:640px){
+  .fun-hero-row{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:24px}
+  .fun-hero{min-height:112px;padding:14px;border-radius:22px}
+  .fun-hero.h-sell{grid-column:1/-1;min-height:120px}
+  .fun-hero .fh-t{font-size:20px}.fun-hero .fh-emo{font-size:42px}.fun-hero .fh-s{font-size:12.5px}
+  .app-grid{grid-template-columns:repeat(3,1fr);gap:20px 6px}
+  .app-ico .ai-sq{width:68px;height:68px;border-radius:21px;font-size:32px}
+  .app-ico .ai-l{font-size:13px}
+  .fun-folder-back{place-items:end center;padding:0}
+  .fun-folder{border-radius:28px 28px 0 0;padding:20px 16px calc(26px + env(safe-area-inset-bottom))}
+  .fun-folder .app-grid{grid-template-columns:repeat(3,1fr)}
+  body.fun-has-tabs .main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .fun-tabbar{display:flex;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:55;background:rgba(255,255,255,.92);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:24px;box-shadow:0 12px 30px -12px rgba(36,26,21,.35);padding:6px;justify-content:space-around}
+  .fun-tabbar button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:16px;font-size:11px;font-weight:600;color:var(--bean)}
+  .fun-tabbar button .tb-e{font-size:23px;line-height:1.1}
+  .fun-tabbar button.on{background:var(--paper-2);color:var(--ink)}
+  body.on-pos .fun-tabbar, body.log-app .fun-tabbar, body.kiosk-on .fun-tabbar, body.nav-open .fun-tabbar{display:none}
+}
+
+/* ---- Customer menu (self-serve tablet) ---- */
+.kiosk-overlay.k2{padding:0;background:#f6efe3}
+.k2 .kiosk-header,.k2 .kiosk-body{display:none}
+.k2wrap{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0}
+.k2-left{display:flex;flex-direction:column;min-height:0}
+.k2-top{display:flex;align-items:center;gap:14px;padding:22px 28px 10px}
+.k2-top .brand-cup{width:52px!important;height:52px!important;border-radius:16px;flex:none}
+.k2-top h1{font-family:var(--disp);font-size:clamp(26px,3.4vw,38px);margin:0;line-height:1.05}
+.k2-top .k2-sub{color:var(--bean);font-size:15px;margin-top:3px}
+.k2-staff{margin-left:auto;border:1px solid var(--line);background:rgba(255,255,255,.6);color:var(--bean);border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
+.k2-cats{display:flex;gap:10px;overflow-x:auto;padding:8px 28px 14px;scrollbar-width:none}
+.k2-cats::-webkit-scrollbar{display:none}
+.k2-cat{flex:none;border:2px solid transparent;background:#fff;border-radius:999px;padding:10px 18px 10px 12px;font-size:16px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;cursor:pointer;box-shadow:0 2px 0 rgba(36,26,21,.06)}
+.k2-cat .kc-e{font-size:22px}
+.k2-cat.on{background:var(--ink);color:#fff}
+.k2-scroll{flex:1;overflow-y:auto;padding:4px 28px 40px;-webkit-overflow-scrolling:touch}
+.k2-group-h{display:flex;align-items:center;gap:10px;font-family:var(--disp);font-size:24px;margin:18px 0 12px}
+.k2-group-h .kg-e{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font-size:22px;background:var(--cat-soft)}
+.k2-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.k2-item{position:relative;text-align:left;border:0;background:#fff;border-radius:22px;padding:18px 18px 16px 18px;display:flex;flex-direction:column;gap:8px;cursor:pointer;
+  box-shadow:inset 0 6px 0 var(--cat),0 1px 0 rgba(36,26,21,.05),0 10px 22px -16px rgba(36,26,21,.35);padding-top:22px;transition:transform .14s var(--fun-ease)}
+.k2-item:active{transform:scale(.97)}
+.k2-item .ki-n{font-family:var(--disp);font-size:20px;font-weight:600;line-height:1.15;color:var(--ink);padding-right:8px}
+.k2-item .ki-alt{font-size:13px;color:var(--bean);font-weight:600;margin-top:-4px}
+.k2-item .ki-d{font-size:14.5px;color:#5d4a3d;line-height:1.45;flex:1}
+.k2-item .ki-f{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.k2-item .ki-p{font-family:var(--mono);font-weight:700;font-size:17px;color:var(--ink)}
+.k2-item .ki-add{background:var(--cat);color:#fff;border-radius:999px;padding:8px 16px;font-weight:700;font-size:15px}
+.k2-item .ki-q{position:absolute;top:-10px;right:-6px;background:var(--ink);color:#fff;border-radius:999px;min-width:30px;height:30px;display:grid;place-items:center;font-weight:700;font-size:14px;padding:0 8px;box-shadow:0 4px 10px rgba(0,0,0,.2);animation:funPop .2s var(--fun-ease)}
+.k2-right{background:#fff;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.k2-cart-h{padding:24px 22px 8px;font-family:var(--disp);font-size:26px;display:flex;align-items:center;justify-content:space-between}
+.k2-cart-h small{font-family:var(--ui);font-size:14px;color:var(--bean);font-weight:600}
+.k2-lines{flex:1;overflow-y:auto;padding:4px 22px}
+.k2-empty{text-align:center;color:var(--bean);padding:40px 10px;font-size:15.5px}
+.k2-empty .ke-e{font-size:54px;display:block;margin-bottom:10px}
+.k2-line{padding:12px 0;border-bottom:1px dashed var(--line)}
+.k2-line .kl-top{display:flex;align-items:center;gap:10px}
+.k2-line .kl-n{flex:1;font-weight:700;font-size:15.5px}
+.k2-line .kl-p{font-family:var(--mono);font-weight:600}
+.k2-line .kl-x{font-size:13px;color:var(--bean);margin:3px 0 0 0}
+.k2-qty{display:flex;align-items:center;gap:6px}
+.k2-qty button{width:34px;height:34px;border-radius:50%;border:0;background:var(--paper-2);font-size:19px;font-weight:700;color:var(--ink);cursor:pointer}
+.k2-qty span{min-width:18px;text-align:center;font-weight:700;font-family:var(--mono)}
+.k2-foot{padding:14px 22px calc(18px + env(safe-area-inset-bottom));border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.k2-total{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;font-size:17px}
+.k2-total b{font-family:var(--mono);font-size:24px}
+.k2-name{width:100%;padding:14px 16px;border:2px solid var(--line);border-radius:16px;font-size:17px;font-family:var(--ui);background:#fffdf9}
+.k2-name:focus{outline:none;border-color:var(--brass)}
+.k2-pay{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.k2-pay button{border:2px solid var(--line);background:#fff;border-radius:16px;padding:12px 8px;font-weight:700;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.k2-pay button.on{border-color:var(--ink);background:var(--ink);color:#fff}
+.k2-send{border:0;border-radius:18px;padding:18px;font-size:19px;font-weight:800;color:#fff;background:linear-gradient(135deg,#e0743a,#c2461b);cursor:pointer;box-shadow:0 10px 20px -10px #c2461b}
+.k2-send:disabled{opacity:.4;box-shadow:none}
+.k2-note{font-size:12.5px;color:var(--bean);text-align:center}
+.k2-mini{display:none}
+/* item sheet (add-ons) */
+.k2-sheet-back{position:fixed;inset:0;z-index:1001;background:rgba(27,19,15,.42);display:grid;place-items:center;padding:20px;animation:funFade .15s ease}
+.k2-sheet{width:min(480px,100%);background:#fff;border-radius:28px;padding:28px 24px 24px;animation:funPop .22s var(--fun-ease);box-shadow:inset 0 8px 0 var(--cat),0 30px 60px -20px rgba(0,0,0,.4)}
+.k2-sheet h3{font-family:var(--disp);font-size:26px;margin:0 0 6px}
+.k2-sheet p{margin:0 0 16px;color:#5d4a3d;font-size:15px;line-height:1.45}
+.k2-opts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.k2-opt{border:2px solid var(--line);background:#fff;border-radius:999px;padding:10px 16px;font-weight:700;font-size:15px;cursor:pointer}
+.k2-opt.on{border-color:var(--cat);background:var(--cat-soft)}
+.k2-sheet .k2-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.k2-sheet .k2-addbtn{flex:1;border:0;border-radius:16px;padding:16px;font-size:17px;font-weight:800;color:#fff;background:var(--cat);cursor:pointer}
+/* thank-you */
+.k2-thanks{position:absolute;inset:0;z-index:5;background:linear-gradient(160deg,#2a8a7e,#1f5f57);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;animation:funFade .2s ease}
+.k2-thanks .kt-e{font-size:84px;animation:funPop .4s var(--fun-ease)}
+.k2-thanks h2{font-family:var(--disp);font-size:clamp(34px,5vw,54px);margin:10px 0 8px;color:#fff}
+.k2-thanks p{font-size:19px;opacity:.92;max-width:34ch;margin:0 0 6px}
+.k2-thanks .kt-amt{font-family:var(--mono);font-size:30px;font-weight:700;margin:12px 0 26px;background:rgba(255,255,255,.14);padding:10px 22px;border-radius:18px}
+.k2-thanks button{border:0;background:#fff;color:#1f5f57;border-radius:999px;padding:16px 28px;font-size:18px;font-weight:800;cursor:pointer}
+@media (max-width:900px){
+  .k2wrap{grid-template-columns:1fr}
+  .k2-right{position:fixed;left:0;right:0;bottom:0;max-height:88vh;border-radius:26px 26px 0 0;box-shadow:0 -20px 40px -20px rgba(0,0,0,.35);transform:translateY(100%);transition:transform .25s ease;z-index:3;border-left:0}
+  .k2.cart-up .k2-right{transform:none}
+  .k2-mini{display:flex;position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;border:0;border-radius:20px;padding:16px 20px;background:var(--ink);color:#fff;font-size:17px;font-weight:700;justify-content:space-between;cursor:pointer}
+  .k2-mini[hidden]{display:none}
+  .k2-scroll{padding-bottom:110px}
+  .k2-top{padding:16px 16px 6px}.k2-cats{padding:6px 16px 12px}.k2-scroll{padding-left:16px;padding-right:16px}
+  .k2-grid{grid-template-columns:1fr}
+}
+
+.k2wrap{position:relative}
+.k2-left{min-width:0}
+.k2-cart-h small{margin-left:10px;margin-right:auto}
+@media (max-width:900px){ .k2wrap{grid-template-columns:minmax(0,1fr)} .k2-top .k2-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .k2-top>div{min-width:0} }
+@media (max-width:640px){ .fun-hero:not(.h-sell) .fh-emo{font-size:30px;right:10px;top:8px} .fun-hero:not(.h-sell) .fh-t{font-size:18px;margin-top:26px} }
 </style>
 </head>
 <body>
@@ -1243,6 +1412,7 @@ const isStaff  = ()=> !isOwner();
 /* ---------- Sections & Navigation (left sidebar) ---------- */
 // staff:true = staff can open it. staffOnly:true = only shown to staff.
 const SECTIONS = [
+  {id:"apphome",       label:"Home",               render:renderAppHome, staff:true},
   {id:"dashboard",     label:"Dashboard",          render:renderDashboard},
   {id:"quicklog",      label:"Log expense",        render:renderQuickLog},
   {id:"pos",           label:"POS",                render:renderPOS, staff:true},
@@ -1276,7 +1446,7 @@ const SECTIONS = [
 
 // Main tabs in the left bar; hovering or clicking one shows the items inside it.
 const GROUPS = [
-  {id:"dash", short:"Home",     name:"Dashboard",          icon:"grid",    items:["dashboard","quicklog"]},
+  {id:"dash", short:"Home",     name:"Home",          icon:"grid",    items:["apphome","dashboard","quicklog"]},
   {id:"sales", short:"Sales",    name:"Sales",              icon:"receipt", items:["pos","reconciliation"]},
   {id:"money", short:"Money",   name:"Money",              icon:"coin",    items:["expenses","opexplan","balancesheet","gcashcheck","books","profit"]},
   {id:"team", short:"Team",    name:"Team",               icon:"people",  items:["myweek","shifts","staffroster","payroll","camera"]},
@@ -1965,119 +2135,7 @@ function calculatedDiscount() {
 }
 
 /* Daily Cash Float Modal (Single Float Field per day) */
-/* Self Service Customer Kiosk Mode organized by Categories */
-function openCustomerKiosk() {
-  if(featureLocked("kiosk")){ toast("The customer self-serve menu is part of buhat Pro","bad"); return; }
-  const overlay = $("#kioskOverlay");
-  overlay.classList.remove("hide");
-  
-  $("#closeKioskBtn").onclick = () => {
-    overlay.classList.add("hide");
-    drawCart();
-  };
-
-  const menuGrid = $("#kioskMenuGrid");
-  const cartWrap = $("#kioskCartCard");
-  menuGrid.innerHTML = "";
-
-  const rawMenu = State.data.menu.filter(m => m.active !== false);
-  const bestSellerCounts = getBestSellers();
-  rawMenu.sort((a,b) => (bestSellerCounts[b.id]||0) - (bestSellerCounts[a.id]||0));
-
-  const cats = orderedCats([...new Set(rawMenu.map(m => m.category || "Uncategorized"))]);
-  let activeKioskCat = "all";
-
-  const catBar = el("div", { class: "kbar", style: "gap:10px; flex-wrap:wrap;" });
-  const allBtn = el("button", { class: "chip on", style: "font-size:16px; padding:8px 16px;", onclick: () => {
-    activeKioskCat = "all";
-    $$(".chip", catBar).forEach(c => c.classList.remove("on"));
-    allBtn.classList.add("on");
-    drawKioskCategoryProducts();
-  }}, "All Items");
-  catBar.append(allBtn);
-
-  cats.forEach(c => {
-    const cBtn = el("button", { class: "chip", style: `font-size:16px; padding:8px 16px; border-left:4px solid ${catColor(c)}`, onclick: (e) => {
-      activeKioskCat = c;
-      $$(".chip", catBar).forEach(x => x.classList.remove("on"));
-      e.target.classList.add("on");
-      drawKioskCategoryProducts();
-    }}, c);
-    catBar.append(cBtn);
-  });
-
-  const cardsContainer = el("div", {});
-  menuGrid.append(catBar, cardsContainer);
-
-  function drawKioskCategoryProducts(){
-    cardsContainer.innerHTML = "";
-
-    const displayCats = activeKioskCat === "all" ? cats : [activeKioskCat];
-
-    displayCats.forEach(cat => {
-      const catItems = rawMenu.filter(m => (m.category || "Uncategorized") === cat);
-      if(!catItems.length) return;
-
-      const catHeader = el("div", { class: "group-h", style: "font-size:18px; margin:16px 0 10px; border-bottom:2px solid var(--line); padding-bottom:6px;" },
-        el("span", { style: `display:inline-block; width:14px; height:14px; border-radius:50%; background:${catColor(cat)}` }),
-        cat
-      );
-
-      const cards = el("div", { class: "menu-cards", style: "grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:16px;" });
-      catItems.forEach(it => {
-        const cc = catColor(it.category || "Other");
-        const card = el("button", { class: "prod", style: `border-left:6px solid ${cc}`, onclick: () => { addToCart(it); drawKioskCart(); }},
-          el("div", { class: "ph", style: `height:120px; ${it.photo_url ? `background-image:url('${it.photo_url}')` : ""}` }, it.photo_url ? "" : "☕"),
-          el("div", { class: "pd" }, el("div", { class: "pn", style: "font-size:16px;" }, it.name), el("div", { class: "pp", style: "font-size:16px;" }, peso(it.price)))
-        );
-        cards.append(card);
-      });
-
-      cardsContainer.append(catHeader, cards);
-    });
-  }
-
-  drawKioskCategoryProducts();
-
-  function drawKioskCart() {
-    cartWrap.innerHTML = "";
-    cartWrap.append(el("h2", { style: "font-family:var(--disp); margin-bottom:14px;" }, "Your Order"));
-    const lines = el("div", { style: "flex:1; overflow-y:auto; margin-bottom:14px;" });
-    const keys = Object.keys(CART);
-
-    if (!keys.length) {
-      lines.append(el("div", { class: "empty" }, "Tap drinks on the left to build your order!"));
-    }
-
-    keys.forEach(k => {
-      const line = CART[k];
-      const uPrice = lineUnitPrice(line);
-      lines.append(el("div", { class: "cline", style: "padding:10px 0;" },
-        el("div", { class: "cline-top" },
-          el("button", { class: "qtybtn", onclick: () => { CART[k].qty--; if (CART[k].qty <= 0) delete CART[k]; drawKioskCart(); } }, "−"),
-          el("span", { class: "mono", style: "font-weight:700; font-size:16px;" }, line.qty),
-          el("button", { class: "qtybtn", onclick: () => { CART[k].qty++; drawKioskCart(); } }, "+"),
-          el("span", { class: "nm", style: "font-size:15px;" }, line.item.name),
-          el("span", { class: "lt mono", style: "font-size:15px;" }, peso(line.qty * uPrice))
-        ),
-        addonChips(k, drawKioskCart)
-      ));
-    });
-
-    const tot = cartSubtotal();
-    cartWrap.append(lines);
-    cartWrap.append(el("div", { class: "totrow grand", style: "margin-bottom:16px;" }, el("span", {}, "Total Amount"), el("span", { class: "mono" }, peso(tot))));
-
-    const completeBtn = el("button", { class: "btn btn-brass btn-block", style: "padding:16px; font-size:18px;", disabled: !keys.length, onclick: () => {
-      overlay.classList.add("hide");
-      drawCart();
-      toast("Customer order selected! Complete payment at register.", "ok");
-    }}, "Confirm & Pay at Counter");
-    cartWrap.append(completeBtn);
-  }
-
-  drawKioskCart();
-}
+/* Self-serve customer menu: see openCustomerKiosk in the FUN SKIN block */
 
 function saleNet(s){return Number(s.subtotal!=null?s.subtotal:(s.total||0))-Number(s.discount||0);}
 function isActiveSale(s){ return (s.status||"completed")!=="cancelled"; }
@@ -3337,7 +3395,7 @@ function renderHome(){
     if(canSee(sectById("quicklog"))){ go("quicklog"); return; }
     go(isOwner() ? "dashboard" : "pos"); openSection("quicklog"); return;   // asks for the owner PIN first
   }
-  go(want && canSee(sectById(want)) ? want : (isOwner() ? "dashboard" : "pos"));
+  go(want && canSee(sectById(want)) ? want : "apphome");
 }
 
 function openSection(id){
@@ -3366,6 +3424,7 @@ function go(id){
   const av=$("#avatarBtn"); if(av) av.textContent=(State.currentUser.name||"?").trim().charAt(0).toUpperCase();
   stackTables($("#screen"));
   saveSession();
+  try{ drawFunTabbar(); }catch(_){}
 }
 
 /* ---------- PIN Gates ---------- */
@@ -5040,7 +5099,7 @@ function renderPOS(root){
     el("span",{class:"pos-actions-gap"}),
     mine ? el("button",{class:"btn btn-primary btn-med",onclick:()=>clockOut(mine.id,mine.name)},"Clock Out")
          : el("button",{class:"btn btn-brass btn-med",onclick:clockIn},"Clock In"),
-    el("button",{class:"btn btn-ghost btn-sm",title:"Customer-facing menu",onclick:openCustomerKiosk},"📱 Self-serve")
+    el("button",{class:"btn btn-ghost btn-sm",title:"Customer-facing menu",onclick:openCustomerKiosk},"🧋 Customer menu")
   ));
 
   const parkedWrap=el("div",{id:"parkedWrap",style:"margin-bottom:14px"}); root.append(parkedWrap); drawParked(parkedWrap);
@@ -5060,7 +5119,7 @@ function renderPOS(root){
       const cc=catColor(it.category||"Other");
       menuWrap.append(el("button",{class:"prod",style:`border-left:5px solid ${cc}`,onclick:()=>addToCart(it)},
         best.includes(it)?el("span",{class:"bestsellertag"},"⭐ Best seller"):null,
-        el("div",{class:"ph",style:it.photo_url?`background-image:url('${it.photo_url}')`:""}, it.photo_url?"":"☕"),
+        el("div",{class:"ph"+(it.photo_url?"":" ph-none"),style:it.photo_url?`background-image:url('${it.photo_url}')`:`--cat-soft:${catSoft(it.category||"Other")}`}, it.photo_url?"":catEmoji(it.category)),
         el("div",{class:"pd"}, el("div",{class:"pn"},it.name), el("div",{class:"pp"},peso(it.price))),
         lowStock(it)?el("span",{class:"lowtag"},"low"):null));
     });
@@ -6710,10 +6769,12 @@ function editMenuItem(it){
       el("div",{style:`height:56px;width:56px;border-radius:10px;background:var(--paper-2) ${photoUrl?`url('${photoUrl}') center/cover`:""};display:grid;place-items:center`},photoUrl?"":"☕"),
       el("button",{class:"btn btn-ghost btn-sm",onclick:()=>f.click()},"Choose photo"), f)); }
   drawPhoto(); drawRecipe();
+  const descIn=el("textarea",{class:"input",rows:"2",maxLength:"220",placeholder:"What's in it and how it tastes, in a line or two"}); descIn.value=it?menuDesc(it):"";
 
   openModal({title:it?`Edit ${it.name}`:"New menu item",body:el("div",{},
       el("div",{class:"form-row"},field("Name",name),field("Category",el("div",{},cat,catList))),
       el("div",{class:"form-row"},field("Price (₱)",price), el("label",{class:"check",style:"align-self:end"},active," Show on POS")),
+      field("Description (shown on the customer menu)", descIn),
       el("h4",{class:"sub-h"},"Recipe"), el("p",{class:"help",style:"margin-top:0"},"Pick each ingredient from Inventory and how much goes into one drink. The cost uses what you pay per pack."),
       recBox, sumBox,
       el("div",{style:"margin-top:14px"}, el("span",{class:"help"},"Photo"), photoBox)),
@@ -6724,7 +6785,10 @@ function editMenuItem(it){
         try{
           if(photoFile){ const up=await uploadFile(photoFile,"menu"); photoUrl=up.url; }
           const row={name:name.value.trim(),category:cat.value.trim(),price:parseFloat(price.value)||0,recipe:clean,photo_url:photoUrl||null,active:active.checked};
-          it?await upd("menu",it.id,row):await ins("menu",row); await refresh("menu"); bk.remove(); go("menu"); toast("Menu item saved","ok");
+          const saved = it?await upd("menu",it.id,row):await ins("menu",row);
+          const dv=descIn.value.trim(), mid=(saved&&saved.id)||it?.id;
+          if(mid && dv!==(it?menuDesc(it):"")){ const md={...(cfg().menu_desc||{})}; if(dv) md[mid]=dv; else delete md[mid]; await saveSettings({config:{...cfg(), menu_desc:md}}); }
+          await refresh("menu"); bk.remove(); go("menu"); toast("Menu item saved","ok");
         }catch(e){ toast(e.message,"bad"); }
       }},"Save menu item")]});
 }
@@ -9729,6 +9793,295 @@ function wireAuth(){
 }
 
 wireAuth();
+/* ============================================================
+   FUN SKIN (Dec 2026): app-style home with big icons, phone tab bar,
+   customer self-serve menu with descriptions and ordering
+   ============================================================ */
+function catEmoji(cat){
+  const c=String(cat||"").toLowerCase();
+  if(/matcha/.test(c)) return "🍵";
+  if(/soda|fizz|sparkl|refresh/.test(c)) return "🫧";
+  if(/original|signature|special|house/.test(c)) return "⭐";
+  if(/snack|pastr|food|bake|muffin|cake|bread|bite/.test(c)) return "🧁";
+  if(/non.?coffee|choco|sikwate|milk/.test(c)) return "🍫";
+  if(/tea/.test(c)) return "🫖";
+  if(/coffee|espresso|latte/.test(c)) return "☕";
+  return "🥤";
+}
+function catSoft(cat){ const h=_hex(catColor(cat)); return h ? _mix(h,[255,255,255],.84) : "#f3ede1"; }
+function menuDesc(it){ const d=cfg().menu_desc; return String((d&&d[it.id]) || it.description || "").trim(); }
+function splitMenuName(n){ const m=String(n||"").match(/^(.*?)\s*\((.+)\)\s*$/); return m ? {name:m[1].trim(), alt:m[2].trim()} : {name:String(n||""), alt:""}; }
+
+/* ---------- App home ---------- */
+const APP_LOOK = {
+  dash:{emo:"📊",cls:"c-dash",name:"Dashboard",sub:"How today is going"},
+  sales:{emo:"🧾",cls:"c-sales",name:"Sales",sub:"Till and drawer count"},
+  money:{emo:"💰",cls:"c-money",name:"Money",sub:"Spending, GCash and the books"},
+  team:{emo:"👥",cls:"c-team",name:"Team",sub:"Shifts, roster and pay"},
+  products:{emo:"🥤",cls:"c-products",name:"Menu & stock",sub:"Drinks, add-ons and inventory"},
+  reports:{emo:"📈",cls:"c-reports",name:"Reports",sub:"Sales, profit and trends"},
+  account:{emo:"🙂",cls:"c-account",name:"Me",sub:"Your account"},
+  settings:{emo:"⚙️",cls:"c-settings",name:"Settings",sub:"Café setup and files"},
+  help:{emo:"💬",cls:"c-help",name:"Help",sub:"Guides, notes and support"},
+};
+const SECTION_EMO = { apphome:"🏠", dashboard:"📊", quicklog:"🧾", pos:"☕", reconciliation:"🧮", salessummary:"🗓️", finance:"⚖️",
+  opexplan:"👜", expenses:"📒", balancesheet:"🏦", books:"💼", gcashcheck:"📱", profit:"🤝", myweek:"📅", shifts:"⏱️",
+  staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", analytics:"📈", bizhealth:"❤️",
+  account:"🙂", settings:"⚙️", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
+
+function funGreeting(){
+  const h=new Date().getHours();
+  return h<5 ? "Still up" : h<12 ? "Good morning" : h<18 ? "Good afternoon" : "Good evening";
+}
+function funFirstName(){
+  const n=String(State.currentUser&&State.currentUser.name||"").trim();
+  if(!n || /owner|mgmt/i.test(n)) return "";
+  return n.split(/\s+/)[0];
+}
+function appIcon(emo, cls, label, onclick, note, locked){
+  return el("button",{class:"app-ico",type:"button",onclick},
+    el("span",{class:"ai-sq "+cls,"aria-hidden":"true"}, emo),
+    el("span",{class:"ai-l"}, label),
+    note?el("span",{class:"ai-n"}, note):null,
+    locked?el("span",{class:"pro-tag"},"Pro"):null);
+}
+function renderAppHome(root){
+  const wrap=el("div",{class:"fun-home"});
+  const name=funFirstName();
+  const day=new Date().toLocaleDateString("en-PH",{weekday:"long",month:"long",day:"numeric"});
+  wrap.append(el("div",{class:"fun-hello"},
+    el("div",{}, el("h1",{}, `${funGreeting()}${name?", "+name:""}!`), el("div",{class:"fun-sub"}, `${day} · ${State.data.settings?.business_name||"Kaha"}`))));
+
+  // big shortcuts
+  const hero=el("div",{class:"fun-hero-row"});
+  const heroTile=(cls,emo,title,sub,fn,i)=>el("button",{class:"fun-hero "+cls,type:"button",style:`animation-delay:${i*40}ms`,onclick:fn},
+    el("span",{class:"fh-emo","aria-hidden":"true"},emo), el("span",{class:"fh-t"},title), el("span",{class:"fh-s"},sub));
+  let hi=0;
+  if(canSee(sectById("pos"))) hero.append(heroTile("h-sell","☕","Sell","Open the till and ring up orders",()=>openSection("pos"),hi++));
+  hero.append(heroTile("h-kiosk","🧋","Customer menu","Hand the tablet over so customers can order",()=>openCustomerKiosk(),hi++));
+  if(isOwner() && sectById("quicklog")) hero.append(heroTile("h-log","🧾","Log expense","Snap a receipt, done in seconds",()=>openSection("quicklog"),hi++));
+  wrap.append(hero);
+
+  // every main tab as an app icon
+  wrap.append(el("div",{class:"fun-sec-t"},"Everything else"));
+  const grid=el("div",{class:"app-grid"}); let i=0;
+  GROUPS.forEach(g=>{
+    const look=APP_LOOK[g.id]||{emo:"✨",cls:"c-account",name:g.name};
+    let items=g.items.map(sectById).filter(s=>s && s.id!=="apphome" && canSee(s));
+    if(g.id==="dash") items=items.filter(s=>s.id!=="quicklog");                  // Log expense has its own big button
+    if(g.id==="sales") items=items.filter(s=>s.id!=="pos");                       // Sell has its own big button
+    if(!items.length) return;
+    const one=items.length===1;
+    const label=one?items[0].label:look.name;
+    const emo=one?(SECTION_EMO[items[0].id]||look.emo):look.emo;
+    const btn=appIcon(emo, look.cls, label, ()=> one ? openSection(items[0].id) : openAppFolder(g,items,look), one?null:`${items.length} things`, one&&sectionLocked(items[0].id));
+    btn.style.animationDelay=`${80+i++*30}ms`;
+    grid.append(btn);
+  });
+  wrap.append(grid);
+  root.append(wrap);
+}
+function openAppFolder(g, items, look){
+  const close=()=>back.remove();
+  const grid=el("div",{class:"app-grid"});
+  items.forEach(s=>grid.append(appIcon(SECTION_EMO[s.id]||look.emo, look.cls, s.label, ()=>{ close(); openSection(s.id); }, null, sectionLocked(s.id))));
+  const back=el("div",{class:"fun-folder-back",onclick:e=>{ if(e.target===back) close(); }},
+    el("div",{class:"fun-folder",role:"dialog","aria-label":look.name},
+      el("button",{class:"ff-close",type:"button","aria-label":"Close",onclick:close},"✕"),
+      el("h2",{}, el("span",{"aria-hidden":"true"},look.emo), look.name),
+      el("div",{class:"ff-sub"}, look.sub||""), grid));
+  document.body.append(back);
+  const esc=e=>{ if(e.key==="Escape"){ close(); document.removeEventListener("keydown",esc); } };
+  document.addEventListener("keydown",esc);
+}
+
+/* ---------- Phone tab bar (iPhone app) ---------- */
+function drawFunTabbar(){
+  let bar=$("#funTabbar");
+  if(!bar){ bar=el("nav",{class:"fun-tabbar",id:"funTabbar","aria-label":"Quick tabs"}); document.body.append(bar); }
+  bar.innerHTML="";
+  const app=$("#appView"); const on=!!(app && app.style.display!=="none" && State.currentUser);
+  document.body.classList.toggle("fun-has-tabs", on);
+  if(!on){ bar.style.display="none"; return; }
+  bar.style.display="";
+  const cur=State.section, g=groupOf(cur);
+  const tabs=[["🏠","Home",()=>backHome(), cur==="apphome"]];
+  if(canSee(sectById("pos"))) tabs.push(["☕","Sell",()=>openSection("pos"), cur==="pos"]);
+  if(isOwner()){
+    tabs.push(["💰","Money",()=>openAppFolder(GROUPS.find(x=>x.id==="money"), GROUPS.find(x=>x.id==="money").items.map(sectById).filter(canSee), APP_LOOK.money), g&&g.id==="money"]);
+    if(sectById("quicklog")) tabs.push(["🧾","Log",()=>openSection("quicklog"), cur==="quicklog"]);
+  } else {
+    if(canSee(sectById("myweek"))) tabs.push(["📅","My week",()=>openSection("myweek"), cur==="myweek"]);
+    if(canSee(sectById("inventory"))) tabs.push(["📦","Stock",()=>openSection("inventory"), cur==="inventory"]);
+  }
+  tabs.push(["🙂","Me",()=>openSection("account"), cur==="account"]);
+  tabs.forEach(([e,l,fn,active])=>bar.append(el("button",{type:"button",class:active?"on":"",onclick:fn}, el("span",{class:"tb-e","aria-hidden":"true"},e), l)));
+}
+
+/* ---------- Customer self-serve menu (tablet at the counter) ---------- */
+let KCART={}, KPAY="Cash", KNAME="", KIDLE=null, KSENT=0;
+function kLineUnit(line){ return (Number(line.item.price)||0) + (line.addons||[]).map(addonById).filter(Boolean).reduce((a,x)=>a+(Number(x.price)||0),0); }
+function kTotal(){ return Object.values(KCART).reduce((a,l)=>a+l.qty*kLineUnit(l),0); }
+function kCount(){ return Object.values(KCART).reduce((a,l)=>a+l.qty,0); }
+function kItems(){
+  return Object.values(KCART).map(l=>({ menu_id:l.item.id, name:l.item.name, price:kLineUnit(l), qty:l.qty, free:false,
+    addons:(l.addons||[]).map(addonById).filter(Boolean).map(a=>({id:a.id,name:a.name,price:Number(a.price)||0})) }));
+}
+function kAdd(it, addons){
+  const sig=it.id+"|"+[...(addons||[])].sort().join(",");
+  const hit=Object.values(KCART).find(l=>l.sig===sig);
+  if(hit) hit.qty++; else { const key=`${it.id}_${Date.now()}`; KCART[key]={key,sig,item:it,qty:1,addons:[...(addons||[])]}; }
+}
+function openCustomerKiosk(){
+  if(featureLocked("kiosk")){ toast("The customer self-serve menu is part of buhat Pro","bad"); return; }
+  const overlay=$("#kioskOverlay");
+  overlay.classList.add("k2"); overlay.classList.remove("hide","cart-up");
+  document.body.classList.add("kiosk-on");
+  KCART={}; KPAY="Cash"; KNAME=""; KSENT=0;
+  $$(".k2wrap",overlay).forEach(n=>n.remove());
+
+  const menu=State.data.menu.filter(m=>m.active!==false);
+  const cats=orderedCats([...new Set(menu.map(m=>m.category||"Other"))]);
+  const bName=State.data.settings?.business_name||"Kaha";
+  let activeCat=null;
+
+  const logo=el("div",{class:"brand-cup"}); const lu=cfg().logo_url; if(lu) logo.append(el("img",{src:lu,alt:""})); else logo.innerHTML=sunburstSVG();
+  const staffBtn=el("button",{class:"k2-staff",type:"button",onclick:exitKiosk},"Staff: close menu");
+  const top=el("div",{class:"k2-top"}, logo, el("div",{}, el("h1",{},"What are you craving?"), el("div",{class:"k2-sub"},`Pick your drinks, then pay at the counter · ${bName}`)), staffBtn);
+  const catBar=el("div",{class:"k2-cats",role:"tablist"});
+  const scroll=el("div",{class:"k2-scroll"});
+  const left=el("div",{class:"k2-left"}, top, catBar, scroll);
+  const right=el("aside",{class:"k2-right","aria-label":"Your order"});
+  const mini=el("button",{class:"k2-mini",type:"button",hidden:true,onclick:()=>overlay.classList.add("cart-up")});
+  const wrapEl=el("div",{class:"k2wrap"}, left, right, mini);
+  overlay.append(wrapEl);
+
+  function drawCats(){
+    catBar.innerHTML="";
+    const chip=(val,label,emo)=>el("button",{class:"k2-cat"+(activeCat===val?" on":""),type:"button",role:"tab","aria-selected":String(activeCat===val),
+      onclick:()=>{ activeCat=val; drawCats(); drawMenu(); scroll.scrollTop=0; poke(); }}, el("span",{class:"kc-e","aria-hidden":"true"},emo), label);
+    catBar.append(chip(null,"Everything","✨"));
+    cats.forEach(c=>catBar.append(chip(c,c,catEmoji(c))));
+  }
+  function drawMenu(){
+    scroll.innerHTML="";
+    (activeCat?[activeCat]:cats).forEach(cat=>{
+      const items=menu.filter(m=>(m.category||"Other")===cat); if(!items.length) return;
+      const soft=catSoft(cat), col=catColor(cat);
+      scroll.append(el("div",{class:"k2-group-h",style:`--cat-soft:${soft}`}, el("span",{class:"kg-e","aria-hidden":"true"},catEmoji(cat)), cat));
+      const grid=el("div",{class:"k2-grid"});
+      items.forEach(it=>{
+        const nm=splitMenuName(it.name), d=menuDesc(it);
+        const q=Object.values(KCART).filter(l=>l.item.id===it.id).reduce((a,l)=>a+l.qty,0);
+        grid.append(el("button",{class:"k2-item",type:"button",style:`--cat:${col};--cat-soft:${soft}`,onclick:()=>pick(it)},
+          q?el("span",{class:"ki-q","aria-label":`${q} in your order`},`×${q}`):null,
+          el("span",{class:"ki-n"}, nm.name),
+          nm.alt?el("span",{class:"ki-alt"}, nm.alt):null,
+          d?el("span",{class:"ki-d"}, d):el("span",{class:"ki-d"}," "),
+          el("span",{class:"ki-f"}, el("span",{class:"ki-p"}, peso(it.price)), el("span",{class:"ki-add"},"+ Add"))));
+      });
+      scroll.append(grid);
+    });
+  }
+  function pick(it){
+    poke();
+    const opts=addonsFor(it);
+    if(!opts.length){ kAdd(it,[]); bump(); return; }
+    const chosen=new Set(); const col=catColor(it.category||"Other"), soft=catSoft(it.category||"Other");
+    const nm=splitMenuName(it.name);
+    const priceEl=el("span",{class:"ki-p",style:"font-family:var(--mono);font-weight:700;font-size:20px"});
+    const optWrap=el("div",{class:"k2-opts"});
+    const refresh=()=>{ priceEl.textContent=peso((Number(it.price)||0)+[...chosen].map(addonById).filter(Boolean).reduce((a,x)=>a+(Number(x.price)||0),0));
+      optWrap.innerHTML="";
+      opts.forEach(a=>{ const on=chosen.has(a.id);
+        optWrap.append(el("button",{class:"k2-opt"+(on?" on":""),type:"button","aria-pressed":String(on),onclick:()=>{ on?chosen.delete(a.id):chosen.add(a.id); refresh(); }},
+          `${on?"✓ ":""}${a.name}${Number(a.price)?` +₱${Number(a.price)}`:""}`)); }); };
+    const close=()=>sb_.remove();
+    const sb_=el("div",{class:"k2-sheet-back",onclick:e=>{ if(e.target===sb_) close(); }},
+      el("div",{class:"k2-sheet",style:`--cat:${col};--cat-soft:${soft}`,role:"dialog","aria-label":nm.name},
+        el("h3",{}, nm.name), nm.alt?el("div",{class:"ki-alt",style:"font-weight:600;color:var(--bean);margin:-2px 0 8px"},nm.alt):null,
+        el("p",{}, menuDesc(it)||"Make it yours below."),
+        el("div",{class:"fun-sec-t",style:"margin-bottom:10px"},"Make it yours (optional)"), optWrap,
+        el("div",{class:"k2-row"}, priceEl,
+          el("button",{class:"k2-addbtn",type:"button",onclick:()=>{ kAdd(it,[...chosen]); close(); bump(); }},"Add to my order"))));
+    refresh(); overlay.append(sb_);
+  }
+  function bump(){ drawMenu(); drawCart(); }
+  function drawCart(){
+    right.innerHTML="";
+    const n=kCount(), tot=kTotal();
+    right.append(el("div",{class:"k2-cart-h"}, "Your order", n?el("small",{}, `${n} item${n>1?"s":""}`):null,
+      el("button",{class:"k2-staff",type:"button",style:"display:none",id:"k2CartClose",onclick:()=>overlay.classList.remove("cart-up")},"Back to menu")));
+    const lines=el("div",{class:"k2-lines"});
+    if(!n) lines.append(el("div",{class:"k2-empty"}, el("span",{class:"ke-e","aria-hidden":"true"},"🧋"), "Tap a drink to start your order."));
+    Object.values(KCART).forEach(l=>{
+      const ads=(l.addons||[]).map(addonById).filter(Boolean);
+      lines.append(el("div",{class:"k2-line"},
+        el("div",{class:"kl-top"},
+          el("span",{class:"kl-n"}, splitMenuName(l.item.name).name),
+          el("div",{class:"k2-qty"},
+            el("button",{type:"button","aria-label":"One less",onclick:()=>{ l.qty--; if(l.qty<=0) delete KCART[l.key]; poke(); bump(); }},"−"),
+            el("span",{}, String(l.qty)),
+            el("button",{type:"button","aria-label":"One more",onclick:()=>{ l.qty++; poke(); bump(); }},"+")),
+          el("span",{class:"kl-p"}, peso(l.qty*kLineUnit(l)))),
+        ads.length?el("div",{class:"kl-x"}, ads.map(a=>a.name).join(" · ")):null));
+    });
+    right.append(lines);
+    const nameIn=el("input",{class:"k2-name",value:KNAME,maxLength:30,placeholder:"Your name, so we can call you",autocomplete:"off",autocapitalize:"words",
+      oninput:e=>{ KNAME=e.target.value; send.disabled=!canSend(); poke(); }});
+    const payB=(v,emo,l)=>el("button",{type:"button",class:KPAY===v?"on":"","aria-pressed":String(KPAY===v),onclick:()=>{ KPAY=v; poke(); drawCart(); }}, el("span",{"aria-hidden":"true"},emo), el("span",{},l));
+    const send=el("button",{class:"k2-send",type:"button",onclick:sendOrder},"Send my order");
+    const canSend=()=>kCount()>0 && KNAME.trim().length>0;
+    send.disabled=!canSend();
+    right.append(el("div",{class:"k2-foot"},
+      el("div",{class:"k2-total"}, el("span",{},"Total"), el("b",{}, peso(tot))),
+      n?nameIn:null,
+      n?el("div",{class:"k2-pay"}, payB("Cash","💵","Cash"), payB("GCash","📱","GCash")):null,
+      send,
+      el("div",{class:"k2-note"}, n?"You'll pay at the counter when we call your name.":"No rush, take your time.")));
+    mini.hidden=!n;
+    mini.innerHTML="";
+    mini.append(el("span",{}, `View my order (${n})`), el("span",{style:"font-family:var(--mono)"}, peso(tot)));
+    const cc=$("#k2CartClose",right); if(cc && window.matchMedia("(max-width:900px)").matches) cc.style.display="";
+  }
+  async function sendOrder(ev){
+    const btn=ev.currentTarget; if(!kCount()||!KNAME.trim()) return;
+    btn.disabled=true; btn.textContent="Sending…";
+    const total=kTotal(), who=KNAME.trim();
+    try{
+      await ins("parked_orders",{label:`🧋 ${who}`, ...(State.v>=28?{customer_name:who}:{}), items:kItems(), discount:0, tip:0, payment_method:KPAY,
+        note:`Self-serve order · wants to pay by ${KPAY}`});
+      try{ await refresh("parked_orders"); }catch(_){}
+      KSENT++;
+      showThanks(who,total);
+    }catch(e){
+      btn.disabled=false; btn.textContent="Send my order";
+      toast("We couldn't send that. Please tell the barista your order.","bad");
+    }
+  }
+  function showThanks(who,total){
+    const done=()=>{ clearTimeout(t); th.remove(); KCART={}; KNAME=""; KPAY="Cash"; activeCat=null; overlay.classList.remove("cart-up"); drawCats(); drawMenu(); drawCart(); scroll.scrollTop=0; };
+    const th=el("div",{class:"k2-thanks",role:"status"},
+      el("div",{class:"kt-e","aria-hidden":"true"},"🎉"),
+      el("h2",{}, `Thank you, ${who}!`),
+      el("p",{}, "Your order is in. Please pay at the counter and we'll call your name when it's ready."),
+      el("div",{class:"kt-amt"}, `${peso(total)} · ${KPAY}`),
+      el("button",{type:"button",onclick:done},"Start a new order"));
+    wrapEl.append(th);
+    const t=setTimeout(done,15000);
+  }
+  // someone walked away mid-order: start fresh after 2 quiet minutes
+  function poke(){ clearTimeout(KIDLE); KIDLE=setTimeout(()=>{ if(!document.body.classList.contains("kiosk-on")) return; KCART={}; KNAME=""; KPAY="Cash"; $$(".k2-sheet-back").forEach(n=>n.remove()); overlay.classList.remove("cart-up"); drawMenu(); drawCart(); }, 120000); }
+  function exitKiosk(){
+    clearTimeout(KIDLE); overlay.classList.add("hide"); overlay.classList.remove("cart-up"); document.body.classList.remove("kiosk-on");
+    $$(".k2-sheet-back").forEach(n=>n.remove());
+    const pw=$("#parkedWrap"); if(pw) drawParked(pw);
+    if(KSENT) toast(`${KSENT} self-serve order${KSENT>1?"s are":" is"} waiting under parked orders on Sell`,"ok");
+    if(typeof window.drawCart==="function") window.drawCart();
+  }
+  drawCats(); drawMenu(); drawCart(); poke();
+}
+
 boot();
 </script>
 <script>
