@@ -20,6 +20,8 @@ if (window.LOG_APP) {
   document.querySelector('link[rel="manifest"]').setAttribute("href", "manifest-log.webmanifest");
   document.querySelector('link[rel="apple-touch-icon"]').setAttribute("href", "icons/log-apple-touch-icon.png");
   document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute("content", "Log expense");
+  [["icons/log-favicon.ico","any",""],["icons/log-favicon-32.png","32x32","image/png"],["icons/log-favicon-16.png","16x16","image/png"]].forEach(function(f){
+    var l=document.createElement("link"); l.rel="icon"; l.href=f[0]; l.sizes=f[1]; if(f[2]) l.type=f[2]; document.head.appendChild(l); });
 }
 </script>
 
