@@ -4,6 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#241a15" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Café POS" />
 <title>Kaha · Food Business POS</title>
 
 <!-- Fonts: Fraunces (display) · Hanken Grotesk (UI) · Spline Sans Mono (figures) -->
@@ -2908,6 +2914,7 @@ function settingsReminders(){
   const eOn=el("input",{type:"checkbox",checked:r.expense_prompt!==false});
   const eMin=el("select",{class:"input"}, ...[[30,"Every 30 minutes"],[60,"Every hour"],[90,"Every 90 minutes"],[120,"Every 2 hours"]].map(([v,l])=>el("option",{value:v,selected:(Number(r.expense_prompt_mins)||60)===v},l)));
   const cOn=el("input",{type:"checkbox",checked:r.clockout_check!==false});
+  const gapIn=el("input",{class:"input",type:"number",step:"1",min:"1",inputmode:"numeric",value:moneyGap()});
   const oc=ordersCfg();
   const oPrompt=el("input",{type:"checkbox",checked:oc.prompt});
   const oPrint=el("select",{class:"input"},...[["off","Don't print (use the 🖨 button when needed)"],["auto","Print every sale (this device's printer)"],["rawbt","Print every sale to a thermal printer (RawBT app)"]].map(([v,l])=>el("option",{value:v,selected:oc.print===v},l)));
@@ -2945,7 +2952,8 @@ function settingsReminders(){
       el("p",{},"Over and short at clock-out usually means an expense or change money wasn't logged. These pop-ups remind staff while they're clocked in."),
       el("label",{class:"check-row"},eOn,el("span",{},"Ask “is everything logged?” while staff are clocked in")),
       field("How often",eMin),
-      el("label",{class:"check-row"},cOn,el("span",{},"Ask before the clock-out count"))),
+      el("label",{class:"check-row"},cOn,el("span",{},"Ask before the clock-out count")),
+      field("Alert me when cash or GCash is off by at least (₱)",gapIn,"Shows as a red flag on the dashboard, and goes to your alert link if you set one.")),
     el("div",{class:"color-group"},
       el("h4",{},"🔔 Clock alarm"),
       el("p",{},"Shouts on the POS tablet until the person on shift clocks in, and again at the end of the shift until they clock out. Keep the tablet on with the app open and the volume up."),
@@ -2960,7 +2968,7 @@ function settingsReminders(){
       expense_prompt:eOn.checked, expense_prompt_mins:Number(eMin.value)||60, clockout_check:cOn.checked,
       alarm_on:aOn.checked, alarm_in_after:Math.max(0,Number(aIn.value)||0), alarm_out_after:Math.max(0,Number(aOut.value)||0),
       alarm_repeat:Number(aRep.value)||60, alarm_in_text:aInTxt.value.trim()||ALARM_DEFAULTS.alarm_in_text, alarm_out_text:aOutTxt.value.trim()||ALARM_DEFAULTS.alarm_out_text,
-      alarm_in_url:urls.in, alarm_out_url:urls.out}}}));
+      alarm_in_url:urls.in, alarm_out_url:urls.out}, money_alerts:{...(cfg().money_alerts||{}), gap:Math.max(1,Number(gapIn.value)||200)}}}));
 }
 
 function settingsCategories(){
@@ -4340,6 +4348,254 @@ function registerMovesList(sh){   // shown in the clock-out count
   return movesOfShift(sh);
 }
 
+/* ============================================================
+   v33 · EVERY PESO LOGGED
+   Closing hand-off, daily GCash check, Money out, alerts.
+   Kept in settings.config.money_log (no database change needed).
+   Owner moves (took home, moved to bank) go straight into the books when the owner is signed in.
+   Otherwise they wait in the list for the owner to tap "Put in the books".
+   ============================================================ */
+const moneyGap = () => { const v=Number((cfg().money_alerts||{}).gap); return v>0 ? v : 200; };
+const moneyLog = () => Array.isArray(cfg().money_log) ? cfg().money_log : [];
+const r2m = n => Math.round((Number(n)||0)*100)/100;
+const ML_ACCT = {Cash:"Cash register", GCash:"GCash", Bank:"Bank"};
+async function reloadSettingsRow(){
+  try{
+    const {data}= cafeId()
+      ? await sb.from("settings").select("*").eq("cafe_id",cafeId()).order("id").limit(1).maybeSingle()
+      : await sb.from("settings").select("*").eq("id",1).maybeSingle();
+    if(data) State.data.settings=data;
+  }catch(_){}
+}
+/* add or change entries; re-reads settings first so another phone's entries are not lost */
+async function saveMoneyLog(mutate, extraCfg){
+  await reloadSettingsRow();
+  const list=mutate(moneyLog().map(x=>({...x})));
+  const cut=localISO(new Date(Date.now()-60*864e5));
+  const kept=list.filter(x=>x.status==="waiting" || (x.day||"")>=cut).slice(-400);
+  const base=cfg();
+  return saveSettings({config:{...base, ...(extraCfg?extraCfg(base):{}), money_log:kept}});
+}
+function canBookNow(){ return !!(State.acct.installed && State.acct.start_date && ownerTok()); }
+async function bookMoneyMove(x){
+  if(x.kind==="owner_took") return acctCall("rpc_owner_withdrawal",{p_date:x.day,p_amount:x.amount,p_method:x.from,p_partner:null,p_desc:x.note});
+  if(x.kind==="move") return acctCall("rpc_transfer",{p_date:x.day,p_from:x.from,p_to:x.to,p_amount:x.amount,p_fee:0,p_desc:x.note});
+  throw new Error("Unknown entry");
+}
+/* owner took money or money moved between cash / GCash / bank: books now if possible, else waits for the owner */
+async function moneyMoveEntry(x){
+  const e={id:newLid(), at:new Date().toISOString(), by:State.currentUser?.name||"", status:"waiting", ...x, amount:r2m(x.amount)};
+  if(canBookNow()){
+    try{ await bookMoneyMove(e); e.status="booked"; e.booked_by=State.currentUser?.name||""; }
+    catch(err){ e.book_error=err.message; }
+  }
+  return e;
+}
+function moneyMoveText(x){
+  if(x.kind==="owner_took") return `${x.who?x.who+" took":"Owner took"} ${peso(x.amount)} from ${ML_ACCT[x.from]||x.from}`;
+  if(x.kind==="move") return `${peso(x.amount)} moved from ${ML_ACCT[x.from]||x.from} to ${ML_ACCT[x.to]||x.to}`;
+  return peso(x.amount);
+}
+const waitingMoves = () => moneyLog().filter(x=>x.status==="waiting" && ["owner_took","move"].includes(x.kind));
+/* cash handed out of the drawer during a shift (not at closing): the clock-out count expects it gone */
+function moneyOutOfShift(sh){
+  return moneyLog().filter(x=>x.shift_id===sh.id && !x.closing && x.from==="Cash" && ["owner_took","move"].includes(x.kind) && x.status!=="dismissed")
+    .reduce((a,x)=>a+Number(x.amount||0),0);
+}
+
+/* ---------- owner: entries waiting for the books ---------- */
+function moneyWaitingCard(after){
+  const list=waitingMoves();
+  if(!list.length) return null;
+  const box=el("div",{class:"card",style:"margin-bottom:14px;border-left:4px solid var(--brass, #b8955b)"});
+  box.append(el("h3",{style:"margin-top:0"},`${list.length} money move${list.length>1?"s":""} to put in the books`),
+    el("p",{class:"muted",style:"margin:0 0 10px"},"Staff logged these. Until you confirm them, the balance sheet still counts this money as being in the café."));
+  list.forEach(x=>box.append(el("div",{class:"bs-row",style:"gap:8px;align-items:center;flex-wrap:wrap"},
+    el("span",{style:"flex:1;min-width:200px"}, el("b",{},moneyMoveText(x)), el("div",{class:"muted",style:"font-size:12.5px"},`${fmtDate(x.day)} · logged by ${x.by||"staff"}${x.note?` · ${x.note}`:""}${x.book_error?` · couldn't book: ${x.book_error}`:""}`)),
+    el("button",{class:"btn btn-brass btn-sm",onclick:async ev=>{
+      if(!canBookNow()) return promptPIN(t=>{ State.acct.ownerToken=t; toast("Signed in. Tap again to put it in the books","ok"); });
+      ev.target.disabled=true;
+      try{ await bookMoneyMove(x);
+        await saveMoneyLog(l=>l.map(y=>y.id===x.id?{...y,status:"booked",booked_by:State.currentUser?.name||"",book_error:null}:y));
+        toast("Put in the books","ok"); after?after():go(State.section); }
+      catch(e){ ev.target.disabled=false; toast(e.message,"bad"); } }},"Put in the books"),
+    el("button",{class:"btn btn-ghost btn-sm",onclick:async()=>{
+      const why=prompt("Why isn't this right? (saved with the entry)"); if(why==null) return;
+      await saveMoneyLog(l=>l.map(y=>y.id===x.id?{...y,status:"dismissed",dismiss_note:why,dismissed_by:State.currentUser?.name||""}:y));
+      toast("Taken off the list","ok"); after?after():go(State.section); }},"Not right"))));
+  return box;
+}
+
+/* ---------- daily GCash check ---------- */
+/* GCash that should come in or go out on one business day, from the sales, expenses and swaps logged */
+function gcashFlowForDay(day){
+  const sales=(State.data.sales||[]).filter(s=>isActiveSale(s) && saleDay(s)===day && gcashPart(s)>0 && (s.payment_status||"paid")!=="unpaid" && s.gcash_status!=="missing")
+    .reduce((a,s)=>a+gcashPart(s),0);
+  const exps=(State.data.expenses||[]).filter(e=>(e.status||"approved")!=="rejected" && (e.source||"")==="GCash" && expenseDay(e)===day)
+    .reduce((a,e)=>a+Number(e.amount||0),0);
+  const swaps=(State.data.cash_swaps||[]).filter(x=>liveSwap(x) && swapDay(x)===day)
+    .reduce((a,x)=>a+(x.kind==="cash_in"?-Number(x.amount):Number(x.amount)+Number(x.fee||0)),0);
+  const adv=(State.data.cash_advances||[]).filter(x=>advLive(x) && (x.method||"cash")==="gcash" && x.business_date===day);
+  const moves=moneyLog().filter(x=>x.day===day && x.status!=="dismissed" && ["owner_took","move"].includes(x.kind))
+    .reduce((a,x)=>a+(x.to==="GCash"?Number(x.amount):0)-(x.from==="GCash"?Number(x.amount):0),0);
+  return r2m(sales-exps+swaps+advBack(adv)-advOut(adv)+moves);
+}
+const gcashChecks = () => moneyLog().filter(x=>x.kind==="gcash_check").sort((a,b)=>(a.at||"").localeCompare(b.at||""));
+function lastGcashCheckBefore(day){ return gcashChecks().filter(x=>x.day<day).pop()||null; }
+/* what the GCash app should show at the end of `day`, from the last real balance typed in */
+function gcashExpectedAt(day){
+  const last=lastGcashCheckBefore(day); if(!last) return null;
+  let total=Number(last.balance||0), d=new Date(last.day+"T12:00:00"), guard=0;
+  for(d.setDate(d.getDate()+1); localISO(d)<=day && guard<62; d.setDate(d.getDate()+1), guard++) total+=gcashFlowForDay(localISO(d));
+  return {expected:r2m(total), from:last};
+}
+
+/* ---------- closing hand-off (last person to clock out) ---------- */
+function lastFloatAmount(){
+  const fl=[...(State.data.daily_floats||[])].sort((a,b)=>(b.float_date||"").localeCompare(a.float_date||""))[0];
+  return fl ? Number(fl.amount??fl.amount_today??0) : 0;
+}
+function closingHandoff({day, counted, shiftId, name}){
+  return new Promise(resolve=>{
+    const nextDay=localISO(new Date(new Date(day+"T12:00:00").getTime()+864e5));
+    const num=(v,ph)=>el("input",{class:"input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:ph||"₱0",value:v==null?"":v});
+    const fl=num(Math.min(lastFloatAmount()||0, counted).toFixed(2));
+    const safe=num(), bag=num(), own=num(), bank=num();
+    const ownerNames=[...new Set([...(State.data.partners||[]).map(p=>p.name).filter(Boolean), ...(isOwner()?[State.currentUser.name]:[])])];
+    const who=ownerNames.length ? el("select",{class:"input"}, ...ownerNames.map(n=>el("option",{value:n},n))) : el("input",{class:"input",placeholder:"Who took it?"});
+    const gBal=num(null,"Balance in the GCash app");
+    const noG=el("input",{type:"checkbox"});
+    const left=el("div",{class:"count-result"});
+    const gOut=el("div",{class:"muted",style:"font-size:13px;margin-top:4px"});
+    const vals=()=>({fl:r2m(fl.value), safe:r2m(safe.value), bag:r2m(bag.value), own:r2m(own.value), bank:r2m(bank.value)});
+    const rest=()=>{ const v=vals(); return r2m(counted-v.fl-v.safe-v.bag-v.own-v.bank); };
+    const exp=gcashExpectedAt(day);
+    const upd=()=>{
+      const r=rest(); left.innerHTML="";
+      left.append(Math.abs(r)<0.01 ? el("span",{class:"result-tag match"},"✓ Every peso has a place")
+        : el("span",{class:"result-tag "+(r>0?"over":"short")}, r>0?`${peso(r)} still to place`:`${peso(-r)} more than you counted`));
+      gBal.disabled=noG.checked; gOut.textContent="";
+      const g=parseFloat(gBal.value);
+      if(!noG.checked && !isNaN(g) && exp){ const d=r2m(g-exp.expected);
+        gOut.textContent = Math.abs(d)<0.01 ? `✓ Matches what the logs say (${peso(exp.expected)})` : `The logs say ${peso(exp.expected)}, so ${peso(Math.abs(d))} is ${d<0?"missing":"extra"}. The owner will see this.`; }
+      else if(!noG.checked && !exp) gOut.textContent="First check: tomorrow's closing will compare against this number.";
+    };
+    [fl,safe,bag,own,bank,gBal].forEach(i=>i.addEventListener("input",upd)); noG.addEventListener("change",upd); upd();
+    const fillRest=el("button",{type:"button",class:"btn btn-ghost btn-sm",style:"margin-top:6px",onclick:()=>{ const r=rest(); if(r>0){ safe.value=r2m((parseFloat(safe.value)||0)+r).toFixed(2); upd(); } }},"Put the rest in the safe");
+    openModal({title:"Close the drawer",body:el("div",{},
+        el("p",{class:"muted",style:"margin-top:0"},`You counted ${peso(counted)}. Say what stays for tomorrow and where the rest goes. This keeps the café's money total true.`),
+        field(`Leave in the drawer for tomorrow (${fmtDate(nextDay)})`, fl, "Saved as tomorrow's float."),
+        el("div",{class:"form-row"}, field("Kept in the café safe",safe), field("Put in the OPEX bag",bag)),
+        el("div",{class:"form-row"}, field("Handed to an owner",own), field("Who",who)),
+        field("Deposited to the bank",bank),
+        left, fillRest,
+        el("div",{class:"tear",style:"margin:14px 0"}),
+        field("Café GCash balance now", gBal, "Open the café GCash app and type the balance you see."), gOut,
+        el("label",{class:"check-row",style:"margin-top:6px"}, noG, el("span",{},"I can't see the café GCash"))),
+      footer:bk=>[
+        el("button",{class:"btn btn-ghost",onclick:()=>{ bk.remove(); resolve(false); }},"Skip for now"),
+        el("button",{class:"btn btn-brass",onclick:async ev=>{
+          const v=vals(), r=rest();
+          if(Math.abs(r)>=0.01) return toast(r>0?`Say where the last ${peso(r)} went`:`That's ${peso(-r)} more than you counted`,"bad");
+          if(v.own>0 && !String(who.value||"").trim()) return toast("Say which owner took it","bad");
+          const g=parseFloat(gBal.value);
+          if(!noG.checked && isNaN(g)) return toast("Type the GCash balance, or tick that you can't see it","bad");
+          ev.target.disabled=true;
+          const entries=[], alerts=[];
+          const note=`Closing ${fmtDate(day)} (${name})`;
+          try{
+            // 1. tomorrow's float
+            const ex=(State.data.daily_floats||[]).find(f=>f.float_date===nextDay);
+            const row={float_date:nextDay, amount:v.fl, amount_today:v.fl, notes:`Left in the drawer at closing by ${name}`, logged_by:name};
+            try{ ex?await upd("daily_floats",ex.id,row):await ins("daily_floats",row); await refresh("daily_floats"); }catch(e){ toast("Tomorrow's float wasn't saved: "+e.message,"bad"); }
+            // 2. owner / bank: into the books now, or waiting for the owner
+            if(v.own>0) entries.push(await moneyMoveEntry({kind:"owner_took", from:"Cash", amount:v.own, who:String(who.value).trim(), day, closing:true, shift_id:shiftId, note:`${note}: handed to ${String(who.value).trim()}`}));
+            if(v.bank>0) entries.push(await moneyMoveEntry({kind:"move", from:"Cash", to:"Bank", amount:v.bank, day, closing:true, shift_id:shiftId, note:`${note}: bank deposit`}));
+            // 3. GCash check
+            if(!noG.checked){
+              const d=exp?r2m(g-exp.expected):null;
+              entries.push({id:newLid(), kind:"gcash_check", day, at:new Date().toISOString(), by:name, balance:r2m(g), expected:exp?exp.expected:null, diff:d, status:"done"});
+              if(d!=null && Math.abs(d)>=moneyGap()) alerts.push([`GCash is ${d<0?"short":"over"} by ${peso(Math.abs(d))} at closing (${fmtDate(day)})`, {kind:"gcash_gap", day, expected:exp.expected, counted:r2m(g), variance:d}]);
+            }
+            // 4. the closing itself
+            entries.push({id:newLid(), kind:"closing", day, at:new Date().toISOString(), by:name, shift_id:shiftId, status:"done",
+              counted:r2m(counted), float:v.fl, safe:v.safe, bag:v.bag, owner:v.own, owner_name:v.own>0?String(who.value).trim():null, bank:v.bank});
+            const ok=await saveMoneyLog(l=>[...l, ...entries], base=>{
+              if(!(v.bag>0)) return {};
+              const p=opexPlan(); p.saved.push({id:newLid(), amount:v.bag, date:day, note:`From the drawer at closing (${name})`, shift_id:null}); p.keep_in="OPEX bag";
+              return {opex_plan:p};
+            });
+            for(const [msg,det] of alerts) await notifyOwner(msg, det, "money_gap");
+            const waiting=entries.filter(e=>e.status==="waiting").length;
+            bk.remove(); resolve(true);
+            toast(ok ? (waiting?`Closing saved · ${waiting} move${waiting>1?"s":""} wait for the owner to confirm`:"Closing saved") : "Closing saved on this phone only. Tell the owner.", ok?"ok":"bad");
+          }catch(e){ ev.target.disabled=false; toast(e.message,"bad"); }
+        }},"Save closing")]});
+  });
+}
+
+/* ---------- Money out: every peso that leaves needs a reason ---------- */
+function moneyOutModal(){
+  const kinds=[["expense","🧾 Paid for something"],["owner","👤 An owner took it"],["bank","🏦 Put in the bank"],["swap","🔁 Customer GCash cash-in / out"],["change","🪙 Took back my change money"]];
+  let kind="expense";
+  const seg=el("div",{class:"seg",style:"margin-bottom:12px;flex-wrap:wrap"});
+  const amt=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ amount"});
+  const from=el("select",{class:"input"}, ...[["Cash","Cash register"],["GCash","GCash"]].map(([v,l])=>el("option",{value:v},l)));
+  const ownerNames=[...new Set([...(State.data.partners||[]).map(p=>p.name).filter(Boolean), ...(isOwner()?[State.currentUser.name]:[])])];
+  const who=ownerNames.length ? el("select",{class:"input"}, ...ownerNames.map(n=>el("option",{value:n},n))) : el("input",{class:"input",placeholder:"Who took it?"});
+  const why=el("input",{class:"input",placeholder:"What for? e.g. rent, grocery run"});
+  const body=el("div",{});
+  const draw=()=>{
+    seg.innerHTML=""; kinds.forEach(([v,l])=>seg.append(el("button",{type:"button",class:kind===v?"on":"",onclick:()=>{kind=v; draw();}},l)));
+    body.innerHTML="";
+    if(kind==="owner") body.append(el("p",{class:"muted",style:"margin-top:0"},"Café money an owner keeps. Not a bill. The drawer or GCash goes down by this amount."),
+      el("div",{class:"form-row"},field("Amount",amt),field("Taken from",from)), field("Who took it",who), field("Why",why));
+    else if(kind==="bank") body.append(el("p",{class:"muted",style:"margin-top:0"},"Café money moved into the bank. Nothing was spent."),
+      el("div",{class:"form-row"},field("Amount",amt),field("Taken from",from)), field("Note",why));
+    else body.append(el("p",{class:"muted",style:"margin-top:0"}, kind==="expense"?"Opens the expense form. A reason and a category are needed.":kind==="swap"?"Opens the GCash cash-in / cash-out form.":"Opens the change money form."));
+  };
+  draw();
+  openModal({title:"Money out",body:el("div",{},seg,body),footer:bk=>[
+    el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Cancel"),
+    el("button",{class:"btn btn-brass",onclick:async ev=>{
+      if(kind==="expense"){ bk.remove(); return quickExpense(); }
+      if(kind==="swap"){ bk.remove(); return openSwapModal(); }
+      if(kind==="change"){ bk.remove(); return registerMoveModal(); }
+      const a=parseFloat(amt.value); if(!(a>0)) return toast("Enter the amount","bad");
+      if(!why.value.trim()) return toast(kind==="owner"?"Say why it was taken":"Add a short note","bad");
+      if(kind==="owner" && !String(who.value||"").trim()) return toast("Say who took it","bad");
+      ev.target.disabled=true;
+      const sh=from.value==="Cash" ? (registerShift()||null) : null;
+      const day=sh?shiftDay(sh):todayISO();
+      try{
+        const e=await moneyMoveEntry(kind==="owner"
+          ? {kind:"owner_took", from:from.value, amount:a, who:String(who.value).trim(), day, shift_id:sh?sh.id:null, note:`${why.value.trim()} (logged by ${State.currentUser.name})`}
+          : {kind:"move", from:from.value, to:"Bank", amount:a, day, shift_id:sh?sh.id:null, note:`${why.value.trim()} (logged by ${State.currentUser.name})`});
+        const ok=await saveMoneyLog(l=>[...l, e]);
+        if(!ok){ ev.target.disabled=false; return; }
+        bk.remove(); toast(e.status==="booked"?`${peso(a)} logged and in the books`:`${peso(a)} logged · waits for the owner to confirm`,"ok");
+        if(State.section) go(State.section);
+      }catch(err){ ev.target.disabled=false; toast(err.message,"bad"); }
+    }},"Next")]});
+}
+
+/* ---------- dashboard: money flags ---------- */
+function moneyFlags(add){
+  const w=waitingMoves();
+  if(w.length) add("warn",`${w.length} money move${w.length>1?"s":""} to put in the books`, peso(w.reduce((a,x)=>a+Number(x.amount||0),0))+" logged by staff",
+    el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("balancesheet")},"Review"));
+  const gap=moneyGap(), since=localISO(new Date(Date.now()-7*864e5));
+  gcashChecks().filter(x=>x.day>=since && x.diff!=null && Math.abs(x.diff)>=gap && !x.ack).forEach(x=>add("bad",
+    `GCash ${x.diff<0?"short":"over"} ${peso(Math.abs(x.diff))} on ${fmtDate(x.day)}`, `The app showed ${peso(x.balance)}; the logs said ${peso(x.expected)} · checked by ${x.by||"staff"}`,
+    el("div",{class:"kbar"},
+      isOwner()?el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("gcashcheck")},"GCash check"):null,
+      el("button",{class:"btn btn-ghost btn-sm",onclick:async()=>{ await saveMoneyLog(l=>l.map(y=>y.id===x.id?{...y,ack:true}:y)); go("dashboard"); }},"Dismiss"))));
+  const today=todayISO(), y=localISO(new Date(Date.now()-864e5));
+  const closedYesterday=moneyLog().some(x=>x.kind==="closing" && x.day===y);
+  const workedYesterday=(State.data.shifts||[]).some(s=>shiftDay(s)===y && s.time_out);
+  if(workedYesterday && !closedYesterday && moneyLog().some(x=>x.kind==="closing") && State.v>=6) add("info","Yesterday's closing wasn't filled in","Nobody said where the drawer cash went at the end of the day. The money total may drift.");
+}
+
 /* ---------- reminders: "did you log everything?" ---------- */
 const NUDGE={last:0,timer:null};
 const nudgeCfg=()=>({ on:(cfg().reminders||{}).expense_prompt!==false, mins:Math.max(15,Number((cfg().reminders||{}).expense_prompt_mins)||60), preCount:(cfg().reminders||{}).clockout_check!==false });
@@ -4742,7 +4998,7 @@ function renderPOS(root){
   const mine=myOpenShift();
   root.append(el("div",{class:"pos-actions"},
     el("button",{class:"btn btn-ghost btn-med",onclick:openFloatModal},"💵 Float"),
-    el("button",{class:"btn btn-ghost btn-med",onclick:quickExpense},"💸 Quick Expense"),
+    el("button",{class:"btn btn-ghost btn-med",onclick:moneyOutModal},"➖ Money out"),
     State.has09?el("button",{class:"btn btn-ghost btn-med",onclick:openSwapModal},"🔁 GCash In/Out"):null,
     State.v>=27?el("button",{class:"btn btn-ghost btn-med",onclick:()=>registerMoveModal()},"🪙 Change money"):null,
     (State.v>=14&&isOwner()&&(State.data.sales||[]).some(s=>isActiveSale(s)&&s.gcash_status==="waiting"))
@@ -5083,6 +5339,7 @@ async function clockOut(id,name,checked){
     calc.partner_back?el("div",{},el("span",{},"+ Old partner cash returned"),el("span",{class:"mono"},peso(calc.partner_back))):null,
     calc.change_money?el("div",{},el("span",{},calc.change_money>0?"+ Change money added by staff":"− Change money taken back"),el("span",{class:"mono"},peso(Math.abs(calc.change_money)))):null,
     calc.opex_bag?el("div",{},el("span",{},"− Cash moved to the OPEX bag"),el("span",{class:"mono"},peso(calc.opex_bag))):null,
+    calc.money_out?el("div",{},el("span",{},"− Cash handed out (owner / bank)"),el("span",{class:"mono"},peso(calc.money_out))):null,
     el("div",{class:"total"},el("span",{},"Expected in register"),el("span",{class:"mono"},peso(calc.expected))));
   function upd(){
     out.innerHTML=""; const v=parseFloat(cashIn.value); if(isNaN(v)) return;
@@ -5121,8 +5378,10 @@ async function clockOut(id,name,checked){
         } else if(State.v>=6){
           try{ await upd("shifts",id,{opening_cash:calc.opening,opening_source:calc.opening_source,expected_cash:calc.expected,counted_cash:v,variance:res.variance,count_result:res.result}); }catch(_){}
         }
-        if(res.result==="short") await notifyOwner(`${name} is SHORT by ${peso(Math.abs(res.variance))} at clock-out`, {staff:name, expected:res.expected, counted:res.counted, variance:res.variance});
+        if(res.result!=="match" && Math.abs(res.variance)>=moneyGap()) await notifyOwner(`${name} is ${res.result==="short"?"SHORT":"OVER"} by ${peso(Math.abs(res.variance))} at clock-out`, {staff:name, expected:res.expected, counted:res.counted, variance:res.variance}, res.result==="short"?"cash_short":"cash_over");
         bk.remove(); await finishClockOut(id,name, res);
+        // last person out: say what stays for tomorrow and where the rest of the cash goes
+        if(!(State.data.shifts||[]).some(s=>!s.time_out && s.id!==id)) await closingHandoff({day:shiftDay(sh), counted:v, shiftId:id, name});
       }},"Confirm & clock out")]});
   setTimeout(()=>cashIn.focus(),50);
 }
@@ -5133,11 +5392,11 @@ async function finishClockOut(id,name,res){
 }
 
 // Short-cash alert to the owner via a webhook (e.g. a Make.com scenario that sends SMS / Messenger).
-async function notifyOwner(message, details){
+async function notifyOwner(message, details, event){
   const url=(cfg().notify_webhook||"").trim(); if(!url) return false;
   try{
     await fetch(url,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},
-      body:JSON.stringify({event:"cash_short",message,business:State.data.settings?.business_name||"",at:new Date().toISOString(),...details})});
+      body:JSON.stringify({event:event||"cash_short",message,business:State.data.settings?.business_name||"",at:new Date().toISOString(),...details})});
     return true;
   }catch(_){ return false; }
 }
@@ -5396,6 +5655,7 @@ function drawFlags(side){
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{ RECON_DAY=saleDay(gMiss[0]); openSection("reconciliation"); }},"Review"));
   const unpaid=(State.data.sales||[]).filter(s=>isActiveSale(s)&&(s.payment_status||"paid")==="unpaid");
   if(unpaid.length) add("info",`${unpaid.length} unpaid sale(s)`, peso(unpaid.reduce((a,s)=>a+Number(s.total||0),0))+" still to collect");
+  moneyFlags(add);
   if(!State.acct.installed) add("info","Books not installed","Run migration 01 in Supabase to switch on the balance sheet.");
   else if(!State.acct.start_date) add("info","Books not switched on","Set the start date and opening balances.", el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("balancesheet")},"Set up"));
 
@@ -5500,6 +5760,7 @@ function renderBalanceSheet(root){
     el("button",{class:"btn btn-brass btn-sm",onclick:()=>openOwnerMoneyModal("in")},"＋ Add my money"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openOwnerMoneyModal("out")},"− Take money home")));
   const healthBox=el("div",{style:"margin-bottom:14px"}); root.append(healthBox); drawBooksHealth(healthBox);
+  const waitBox=moneyWaitingCard(()=>go("balancesheet")); if(waitBox) root.append(waitBox);
   const box=el("div",{}); root.append(box);
   const plBox=el("div",{style:"margin-top:16px"}); root.append(plBox);
   const periodsBox=el("div",{}); root.append(periodsBox); drawClosedPeriods(periodsBox);
@@ -5834,9 +6095,10 @@ function quickExpense(){
   const qSh=myOpenShift();
   const date=el("input",{class:"input",type:"date",value:qSh?shiftDay(qSh):todayISO()});
   const amt=el("input",{class:"input",type:"number",step:"0.01",placeholder:"₱"});
-  const cat=el("select",{class:"input"}, ...expenseCategories().map(c=>el("option",{value:c},c)));
+  const cat=el("select",{class:"input"}, el("option",{value:"",disabled:true,selected:true},"Choose a category"), ...expenseCategories().map(c=>el("option",{value:c},c)));
   const src=el("select",{class:"input"}, el("option",{value:"Business"},"Cash register"), el("option",{value:"GCash"},"GCash"));
-  const notes=el("input",{class:"input",placeholder:"What was it for?"});
+  const notes=el("input",{class:"input",placeholder:"What was it for? (needed)"});
+  const photo=el("input",{class:"input",type:"file",accept:"image/*,application/pdf",capture:"environment"});
   const pbox=el("div",{}); let pe=null;
   const syncP=()=>{ pbox.innerHTML=""; pe=null; if(State.v>=11 && isStockCategory(cat.value)){ pe=purchaseEditor([], {date:date.value, onSum:s=>{ if(s>0 && !amt.dataset.touched) amt.value=s.toFixed(2); }}); pbox.append(pe.node); } };
   amt.addEventListener("input",()=>{ amt.dataset.touched="1"; });
@@ -5844,18 +6106,23 @@ function quickExpense(){
   openModal({title:"Quick expense",body:el("div",{},
       el("div",{class:"form-row"},field("Date",date),field("Amount (₱)",amt)),
       el("div",{class:"form-row"},field("Category",cat),field("Paid from",src)),
-      field("Notes",notes), pbox,
+      field("What was it for?",notes), pbox,
+      field("Receipt photo",photo,"Optional, but it helps at tax time."),
       isOwner()?null:el("div",{class:"help"},"Goes to the owner for approval. It is counted in the cash check right away.")),
     footer:bk=>[
     el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Cancel"),
     el("button",{class:"btn btn-brass",onclick:async()=>{
       const a=parseFloat(amt.value); if(!(a>0)) return toast("Enter the amount","bad");
+      if(!cat.value) return toast("Choose a category","bad");
+      if(!notes.value.trim()) return toast("Say what it was for","bad");
       if(pe){ const v=pe.validate(); if(v) return toast(v,"bad"); }
       const items=pe?pe.getItems():[];
       const tag=shiftTag()||{};
+      let receipt=null;
+      if(photo.files&&photo.files[0]){ try{ receipt=(await uploadFile(photo.files[0],"receipts")).url; }catch(e){ toast("Receipt photo didn't upload, the expense is still saved: "+e.message,"bad"); } }
       try{
-        await ins("expenses",{spent_at:date.value||todayISO(), supplier:"", description:`${notes.value.trim()||cat.value} (${State.currentUser.name})`,
-          category:cat.value, amount:a, expense_type:"Consumables", source:src.value, status:isOwner()?"approved":"pending", has_receipt:"No", ...tag,
+        await ins("expenses",{spent_at:date.value||todayISO(), supplier:"", description:`${notes.value.trim()} (${State.currentUser.name})`,
+          category:cat.value, amount:a, expense_type:"Consumables", source:src.value, status:isOwner()?"approved":"pending", has_receipt:receipt?"Yes":"No", ...(receipt?{receipt_url:receipt}:{}), ...tag,
           ...(State.v>=11 ? {purchase_items:items, needs_items: isStockCategory(cat.value) && !items.length} : {})});
         await Promise.all([refresh("expenses"),refresh("ingredients")]); bk.remove();
         toast((items.length?"Expense saved · stock updated":"Expense saved")+(isOwner()?"":" · waiting for approval"),"ok");
@@ -6723,9 +6990,10 @@ function expectedCashForShift(sh){
   const av=State.v>=13?advancesOfShift(sh):[], avOut=advOut(av), avBack=advBack(av);
   const chg=State.v>=27?movesNet(movesOfShift(sh)):0;
   const bag=(opexPlan().saved||[]).filter(s=>s.shift_id===sh.id && !s.expense_id).reduce((a,s)=>a+Number(s.amount||0),0);
+  const mOut=moneyOutOfShift(sh);
   return {opening:op.amount, opening_source:op.source, float:op.amount, cash_sales:sales, cash_expenses:exps,
           swap_in:swIn, swap_out:swOut, partner_out:avOut, partner_back:avBack,
-          change_money:chg, opex_bag:bag, expected:Math.round((op.amount+sales-exps+swIn-swOut-avOut+avBack+chg-bag)*100)/100};
+          change_money:chg, opex_bag:bag, money_out:mOut, expected:Math.round((op.amount+sales-exps+swIn-swOut-avOut+avBack+chg-bag-mOut)*100)/100};
 }
 function gcashFee(amount){
   const f=cfg().gcash_fee||{mode:"free"}, a=Number(amount)||0;
@@ -8629,7 +8897,8 @@ function renderReconciliation(root){
   // GCash check for the day (one GCash account)
   const gKey=`buhat_gcash_open_${(typeof cafeId==="function"&&cafeId())||"cafe"}_${day}`;
   let gSaved=""; try{ gSaved=localStorage.getItem(gKey)||""; }catch(_){}
-  const gOpen=el("input",{class:"input",type:"number",step:"0.01",value:gSaved||"0"});
+  const gPrev=lastGcashCheckBefore(day);
+  const gOpen=el("input",{class:"input",type:"number",step:"0.01",value:gSaved||(gPrev?Number(gPrev.balance).toFixed(2):"0")});
   gOpen.addEventListener("change",()=>{ try{ localStorage.setItem(gKey,gOpen.value); }catch(_){} });
   const gAct=el("input",{class:"input",type:"number",step:"0.01",placeholder:"Balance in the GCash app now"});
   const gExp=sum(exps.filter(e=>(e.source||"")==="GCash"),e=>Number(e.amount||0));
@@ -9188,6 +9457,10 @@ function wireAuth(){
 
 wireAuth();
 boot();
+</script>
+<script>
+/* installable app: Safari → Share → Add to Home Screen */
+if("serviceWorker" in navigator && location.protocol==="https:") window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 </script>
 </body>
 </html>
