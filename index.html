@@ -9095,7 +9095,7 @@ async function gcashFixMany(lines, act, opt){
 }
 
 /* ---------- Live sync: other devices' sales, expenses and shifts ---------- */
-const SYNC_TABLES=["sales","expenses","shifts","daily_floats","cash_swaps","cash_advances"];
+const SYNC_TABLES=["sales","expenses","shifts","daily_floats","cash_swaps","cash_advances","parked_orders"];
 // everything the expected-cash sum reads (only tables this café has loaded)
 const RECON_TABLES=[...SYNC_TABLES,"register_moves","owner_pay","owner_cash_draws","payroll_payments","payroll_runs"];
 async function refreshRecon(){ await Promise.all(RECON_TABLES.filter(t=>t in State.data).map(t=>refresh(t))); }
@@ -9107,7 +9107,7 @@ async function syncNow(){
 }
 function softRerender(){
   const busy = $(".modal-back") || (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest("#screen"));
-  if(State.section==="pos"){ drawSalesTable(); drawReminder(); drawShiftBar(); return; }
+  if(State.section==="pos"){ drawSalesTable(); drawReminder(); drawShiftBar(); const pw=$("#parkedWrap"); if(pw) drawParked(pw); return; }
   if(busy) return;
   if(["dashboard","reconciliation","salessummary","finance","expenses","shifts"].includes(State.section)){
     const y=window.scrollY; go(State.section); window.scrollTo(0,y);
