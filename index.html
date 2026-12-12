@@ -1100,6 +1100,12 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .empty .big .di{opacity:.75}
 .fun-tabbar button .tb-e .di{width:1em;height:1em}
 .fun-tabbar button.on .tb-e{color:var(--terra,#c2461b)}
+
+/* old books: banner + read-only archived view */
+.books-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:9px 14px;border:1px solid var(--line,#e6dfd3);border-radius:12px;background:var(--card,#fff);font-size:13.5px}
+.books-banner.arch{background:#f3ead8;border-color:#d9c39a}
+body.arch-view #screen table button, body.arch-view #screen table input[type=checkbox], body.arch-view #screen .bulk-bar,
+body.arch-view #screen .section-head .btn-brass, body.arch-view #screen .section-head .btn-danger{display:none!important}
 </style>
 </head>
 <body>
@@ -2577,7 +2583,7 @@ function renderShifts(root){
   root.append(head);
   
   let rawRows = State.data.shifts || [];
-  let rangeFiltered = filterByDateRange(rawRows, "time_in", DateRanges.staff);
+  let rangeFiltered = filterByDateRange(rawRows, "time_in", DateRanges.staff).filter(s=>inBooksView(shiftDay(s)));
   root.append(renderTableControls("shifts", "Search shifts by name...", () => go("shifts")));
 
   let rows = applySortAndFilter(rangeFiltered, "shifts", ["name", "shift_date"], "time_in");
@@ -3428,7 +3434,10 @@ function go(id){
   if(id==="feedback" && State.section && State.section!=="feedback") FEEDBACK_FROM=State.section;
   State.section=id; const s=sectById(id);
   Object.keys(State.charts).forEach(destroyChart);
+  if(ARCH_VIEW && !BOOK_SECTIONS.includes(id)){ ARCH_VIEW=false; document.body.classList.remove("arch-view"); }
   $("#screen").innerHTML=""; (sectionLocked(id)?renderLocked:s.render)($("#screen"), s); markNav(); window.scrollTo(0,0);
+  if(BOOK_SECTIONS.includes(id) && !sectionLocked(id)){ const bn=booksBanner(), tb=$("#screen .topbar"); if(bn){ if(tb) tb.after(bn); else $("#screen").prepend(bn); } }
+  if(!BOOKS.tried && ownerTok()) loadBooksEnd().then(ch=>{ if(ch && State.section===id) go(id); });
   document.body.classList.remove("nav-open","cart-open");
   document.body.classList.toggle("on-pos", id==="pos");
   document.body.classList.toggle("log-app", !!window.LOG_APP && id==="quicklog");
@@ -5598,9 +5607,48 @@ function periodBounds(st){
     default: return [null,null];
   }
 }
-function filterPeriod(items, dateFn, st){
+/* ---- Old books: a closed period stays saved and locked, but everyday views show only the new books.
+   "Archived books" (owner, read-only) shows the closed days instead. Nothing is deleted. ---- */
+const BOOKS={end:undefined, tried:false};
+let ARCH_VIEW=false;
+const BOOK_SECTIONS=["salessummary","reconciliation","finance","expenses","shifts","analytics"];
+function booksKey(){ return "buhat_books_end_"+((typeof BUHAT!=="undefined"&&BUHAT.cafe&&BUHAT.cafe.id)||"default"); }
+function booksEnd(){ if(BOOKS.end===undefined){ try{ BOOKS.end=localStorage.getItem(booksKey())||null; }catch(_){ BOOKS.end=null; } } return BOOKS.end; }
+async function loadBooksEnd(){
+  if(BOOKS.tried || State.v<28 || !ownerTok()) return false;
+  BOOKS.tried=true;
+  try{
+    const per=await acctCall("rpc_periods_list",{});
+    const end=(per||[]).map(p=>p.to).filter(Boolean).sort().pop()||null, changed=end!==booksEnd();
+    BOOKS.end=end; try{ end?localStorage.setItem(booksKey(),end):localStorage.removeItem(booksKey()); }catch(_){}
+    return changed;
+  }catch(_){ BOOKS.tried=false; return false; }
+}
+function booksFromDay(){ const e=booksEnd(); if(!e) return null; const d=new Date(e+"T12:00:00"); d.setDate(d.getDate()+1); return localISO(d); }
+function bookDayKey(v){ if(!v) return ""; v=String(v); return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:localISO(v); }
+function inArchive(v){ const e=booksEnd(), d=bookDayKey(v); return !!(e && d && d<=e); }
+function inCurrentBooks(v){ return !inArchive(v); }
+function inBooksView(v){ return booksEnd() ? (ARCH_VIEW ? inArchive(v) : !inArchive(v)) : true; }
+function setArchView(on){
+  ARCH_VIEW=!!on; document.body.classList.toggle("arch-view",ARCH_VIEW);
+  if(ARCH_VIEW) [typeof EXP_F!=="undefined"?EXP_F:null, typeof SUM_F!=="undefined"?SUM_F:null, typeof FIN_F!=="undefined"?FIN_F:null, typeof AN_F!=="undefined"?AN_F:null]
+    .forEach(F=>{ if(F && !["all","custom","lastmonth"].includes(F.mode)) F.mode="all"; });
+  if(typeof RECON_DAY!=="undefined"){ if(ARCH_VIEW && RECON_DAY && !inArchive(RECON_DAY)) RECON_DAY=booksEnd(); if(!ARCH_VIEW && RECON_DAY && inArchive(RECON_DAY)) RECON_DAY=booksFromDay(); }
+  go(State.section);
+}
+function booksBanner(){
+  const e=booksEnd(); if(!e || !isOwner()) return null;
+  const nice=d=>new Date(d+"T12:00:00").toLocaleDateString("en-PH",{month:"short",day:"numeric",year:"numeric"});
+  return ARCH_VIEW
+    ? el("div",{class:"books-banner arch"}, el("span",{}, el("b",{},"Archived books"), ` · up to ${nice(e)} · read only, nothing can be changed here`),
+        el("button",{class:"btn btn-brass btn-sm books-btn",onclick:()=>setArchView(false)},"Back to the new books"))
+    : el("div",{class:"books-banner"}, el("span",{}, `New books from ${nice(booksFromDay())}. Older records are archived and saved.`),
+        el("button",{class:"btn btn-ghost btn-sm books-btn",onclick:()=>setArchView(true)},"View archived books"));
+}
+function filterPeriod(items, dateFn, st, allBooks){
   const [a,b]=periodBounds(st);
   return (items||[]).filter(r=>{ const v=dateFn(r); if(!v) return false;
+    if(!allBooks && !inBooksView(v)) return false;
     const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v+"T12:00:00") : new Date(v);
     return (!a||d>=a)&&(!b||d<b); });
 }
@@ -5683,8 +5731,8 @@ function renderDashboard(root){
   root.append(topbar("Dashboard", new Date().toLocaleDateString("en-PH",{weekday:"long",month:"long",day:"numeric"})));
   planBanners(root);
   const ws=weekStart(), now=new Date();
-  const wkSales=(State.data.sales||[]).filter(s=>isActiveSale(s)&&saleDay(s)>=localISO(ws));
-  const wkExp=(State.data.expenses||[]).filter(e=>approvedExpense(e)&&!isBagDrop(e)&&new Date((e.spent_at||"").slice(0,10)+"T12:00:00")>=ws);
+  const wkSales=(State.data.sales||[]).filter(s=>isActiveSale(s)&&saleDay(s)>=localISO(ws)&&inCurrentBooks(saleDay(s)));
+  const wkExp=(State.data.expenses||[]).filter(e=>approvedExpense(e)&&!isBagDrop(e)&&new Date((e.spent_at||"").slice(0,10)+"T12:00:00")>=ws&&inCurrentBooks(e.spent_at||e.created_at));
   const salesTot=wkSales.reduce((a,s)=>a+saleNet(s),0), expTot=wkExp.reduce((a,e)=>a+Number(e.amount||0),0);
   // same days last week, for comparison
   const lwStart=new Date(+ws-7*864e5), lwNow=new Date(+now-7*864e5);
@@ -5709,7 +5757,7 @@ function renderDashboard(root){
 
   drawFlags(side);
   setTimeout(()=>{
-    const src = DASH_BEST==="week" ? wkSales : (State.data.sales||[]).filter(s=>isActiveSale(s)&&(now-new Date(s.sold_at||s.created_at))<=30*864e5);
+    const src = DASH_BEST==="week" ? wkSales : (State.data.sales||[]).filter(s=>isActiveSale(s)&&(now-new Date(s.sold_at||s.created_at))<=30*864e5&&inCurrentBooks(saleDay(s)));
     const arr=Object.entries(cupsSold(src)).sort((a,b)=>b[1]-a[1]).slice(0,8);
     destroyChart("dashBest");
     if($("#dashBest")) State.charts.dashBest=new Chart($("#dashBest"),{type:"bar",data:{labels:arr.map(a=>a[0]),datasets:[{label:"Cups",data:arr.map(a=>a[1]),backgroundColor:getCss("--brass"),borderRadius:4}]},
@@ -5749,15 +5797,15 @@ function drawFlags(side){
     add("bad","Salary day", due.length?`${due.length} staff not yet paid${per?` for ${per.period_name}`:""}: ${due.map(s=>s.name).join(", ")}`:"Everyone is paid for the latest period.",
       el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("payroll")},"Open payroll"));
   }
-  const pend=(State.data.expenses||[]).filter(e=>(e.status||"")==="pending");
+  const pend=(State.data.expenses||[]).filter(e=>(e.status||"")==="pending"&&inCurrentBooks(e.spent_at||e.created_at));
   if(pend.length) add("info",`${pend.length} expense(s) to approve`, peso(pend.reduce((a,e)=>a+Number(e.amount||0),0)), el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("expenses")},"Review"));
-  const gWait=(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting"&&(Date.now()-new Date(s.sold_at||s.created_at))>30*6e4);
+  const gWait=(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting"&&inCurrentBooks(saleDay(s))&&(Date.now()-new Date(s.sold_at||s.created_at))>30*6e4);
   if(gWait.length) add("warn",`${gWait.length} GCash payment${gWait.length>1?"s":""} not confirmed yet`, `${peso(gWait.reduce((a,s)=>a+gcashPart(s),0))} · waiting over 30 min for ${gcashConfirmerText()}`,
     el("div",{class:"kbar"}, el("button",{class:"btn btn-ghost btn-sm",onclick:()=>gcashApproveList()},"Approve"), el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{ RECON_DAY=saleDay(gWait[0]); openSection("reconciliation"); }},"Check")));
-  const gMiss=(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="missing");
+  const gMiss=(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="missing"&&inCurrentBooks(saleDay(s)));
   if(gMiss.length) add("bad",`${gMiss.length} GCash payment${gMiss.length>1?"s":""} NOT received`, gMiss.slice(0,3).map(s=>`${peso(gcashPart(s))} · ${s.staff_name||"POS"} · ${fmtDate(saleDay(s))}`).join(" · "),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{ RECON_DAY=saleDay(gMiss[0]); openSection("reconciliation"); }},"Review"));
-  const unpaid=(State.data.sales||[]).filter(s=>isActiveSale(s)&&(s.payment_status||"paid")==="unpaid");
+  const unpaid=(State.data.sales||[]).filter(s=>isActiveSale(s)&&(s.payment_status||"paid")==="unpaid"&&inCurrentBooks(saleDay(s)));
   if(unpaid.length) add("info",`${unpaid.length} unpaid sale(s)`, peso(unpaid.reduce((a,s)=>a+Number(s.total||0),0))+" still to collect");
   moneyFlags(add);
   if(!State.acct.installed) add("info","Books not installed","Run migration 01 in Supabase to switch on the balance sheet.");
@@ -7204,8 +7252,8 @@ function renderProfitSplit(parts, col){
       }catch(_){ profit=null; }
     }
     if(profit==null){
-      const sales=filterPeriod(State.data.sales, saleDay, PS_F).filter(isActiveSale).reduce((s,x)=>s+saleNet(x),0);
-      const exps=filterPeriod(State.data.expenses, e=>(e.spent_at||e.created_at||"").slice(0,10), PS_F).filter(approvedExpense).reduce((s,e)=>s+Number(e.amount||0),0);
+      const sales=filterPeriod(State.data.sales, saleDay, PS_F, true).filter(isActiveSale).reduce((s,x)=>s+saleNet(x),0);
+      const exps=filterPeriod(State.data.expenses, e=>(e.spent_at||e.created_at||"").slice(0,10), PS_F, true).filter(approvedExpense).reduce((s,e)=>s+Number(e.amount||0),0);
       profit=sales-exps; basis=`Estimate from logged sales ${peso(sales)} − approved expenses ${peso(exps)}. Switch on the books for the exact figure.`;
     }
     body.innerHTML="";
@@ -8137,7 +8185,7 @@ function payLabel(s){ return isSplit(s) ? `Cash ${peso(cashPart(s))} + GCash ${p
 
 /* v16 · owner approves GCash payments in the app */
 function gcashApproveList(){
-  const list=(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting").sort((a,b)=>new Date(a.sold_at||a.created_at)-new Date(b.sold_at||b.created_at));
+  const list=(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting"&&inCurrentBooks(saleDay(s))).sort((a,b)=>new Date(a.sold_at||a.created_at)-new Date(b.sold_at||b.created_at));
   const body=el("div",{});
   const draw=()=>{ body.innerHTML="";
     const rows=list.filter(s=>s.gcash_status==="waiting");
@@ -9148,6 +9196,12 @@ function renderReconciliation(root){
     el("button",{class:"btn btn-brass btn-sm",onclick:async ev=>{ev.target.disabled=true; await refreshRecon(); go("reconciliation"); toast("Up to date","ok");}},"↻ Refresh")));
 
   const day=RECON_DAY;
+  if(booksEnd() && !inBooksView(day)){
+    const to=ARCH_VIEW?booksEnd():booksFromDay();
+    root.append(el("div",{class:"notice",style:"margin-top:12px"}, ARCH_VIEW?"This day is in the new books. ":"This day is in the archived books, so it's hidden here. ",
+      el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{ RECON_DAY=to; go("reconciliation"); }}, ARCH_VIEW?"Go to the last archived day":"Go to the first day of the new books")));
+    return;
+  }
   const r2=n=>Math.round(n*100)/100;
   const shifts=(State.data.shifts||[]).filter(sh=>shiftDay(sh)===day).sort((a,b)=>new Date(a.time_in)-new Date(b.time_in));
   const calcs=shifts.map(sh=>expectedCashForShift(sh));
