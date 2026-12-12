@@ -6137,9 +6137,43 @@ function quickLogSuggestions(){
   const m=new Map();
   [...use].sort((a,b)=>String(a.spent_at||a.created_at).localeCompare(String(b.spent_at||b.created_at))).forEach(e=>{
     const t=clean(e.description), k=t.toLowerCase(), x=m.get(k)||{text:t,n:0};
-    x.n++; x.amount=Number(e.amount||0); x.category=e.category; x.source=e.source||"Business"; m.set(k,x); });
+    x.n++; x.amount=Number(e.amount||0); x.category=e.category; x.source=e.source||"Business";
+    if(e.supplier) x.supplier=e.supplier; const it=Array.isArray(e.purchase_items)?e.purchase_items:[]; if(it.length) x.items=it; m.set(k,x); });
   return [...m.values()].sort((a,b)=>b.n-a.n).slice(0,8);
 }
+const QL_DRAFT_KEY="buhat_quicklog_draft";
+function qlDraftGet(){ try{ const d=JSON.parse(localStorage.getItem(QL_DRAFT_KEY)||"null"); return d && Date.now()-(d.at||0)<30*60e3 && d.user===(State.currentUser?.name||"") ? d : null; }catch(_){ return null; } }
+function qlDraftSet(x,step){ try{ const {photo, ...keep}=x; localStorage.setItem(QL_DRAFT_KEY, JSON.stringify({x:keep, step, at:Date.now(), user:State.currentUser?.name||""})); }catch(_){} }
+function qlDraftClear(){ try{ localStorage.removeItem(QL_DRAFT_KEY); }catch(_){} }
+/* make a phone photo small before upload (max 1600px JPEG), so it uploads fast on mobile data */
+function qlShrinkPhoto(file){
+  return new Promise(resolve=>{
+    if(!file || !/^image\//.test(file.type||"image/")) return resolve(file);
+    const url=URL.createObjectURL(file), img=new Image();
+    img.onload=()=>{ try{
+        const k=Math.min(1, 1600/Math.max(img.width,img.height)); const c=document.createElement("canvas");
+        c.width=Math.round(img.width*k); c.height=Math.round(img.height*k); c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+        c.toBlob(b=>{ URL.revokeObjectURL(url); resolve(b ? new File([b], "receipt.jpg", {type:"image/jpeg"}) : file); }, "image/jpeg", 0.8);
+      }catch(_){ URL.revokeObjectURL(url); resolve(file); } };
+    img.onerror=()=>{ URL.revokeObjectURL(url); resolve(file); };
+    img.src=url;
+  });
+}
+/* one line of stock as text, e.g. "3 packs ice" or "2,000 ml whipping cream" (same as the ledger) */
+function qlItemText(l){ return l.mode==="packs"&&l.packs ? `${l.packs} pack${Number(l.packs)===1?"":"s"} ${l.name||""}` : `${fmtQty(l.qty,l.unit)} ${l.name||""}`; }
+/* ingredients most likely meant: name matches what they typed first, then the ones bought most lately */
+function qlIngredientGuess(text, limit){
+  const ings=State.data.ingredients||[]; const words=String(text||"").toLowerCase().split(/[^a-z0-9ñ]+/).filter(w=>w.length>=3);
+  const bought=new Map(); (State.data.expenses||[]).forEach(e=>(Array.isArray(e.purchase_items)?e.purchase_items:[]).forEach(l=>{ if(l.ingredient_id) bought.set(l.ingredient_id,(bought.get(l.ingredient_id)||0)+1); }));
+  const score=i=>{ const n=String(i.name||"").toLowerCase(); let s=0; words.forEach(w=>{ if(n.includes(w)) s+=10; }); return s+Math.min(bought.get(i.id)||0,9); };
+  return [...ings].map(i=>[i,score(i)]).filter(([,s])=>s>0).sort((a,b)=>b[1]-a[1]).slice(0,limit||6).map(([i])=>i);
+}
+function qlSuppliers(){
+  const m=new Map(); (State.data.expenses||[]).forEach(e=>{ const t=String(e.supplier||"").trim(); if(t&&t!=="—"){ const k=t.toLowerCase(), v=m.get(k)||{text:t,n:0}; v.n++; m.set(k,v); } });
+  return [...m.values()].sort((a,b)=>b.n-a.n).slice(0,6).map(v=>v.text);
+}
+function qlWithTimeout(p, ms, msg){ return Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej(new Error(msg)), ms))]); }
+
 function renderQuickLog(root){
   const me=State.currentUser?.name||"";
   root.append(el("div",{class:"section-head",style:"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"},
@@ -6148,84 +6182,177 @@ function renderQuickLog(root){
       el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection(isOwner()?"dashboard":"pos")},"Open the full POS"))));
   const chat=el("div",{style:"max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding-bottom:24px"});
   root.append(chat);
-  const bot=(t,extra)=>{ chat.append(el("div",{style:"align-self:flex-start;max-width:86%;background:var(--card,#fff);border:1px solid var(--line,#e6dfd3);border-radius:18px 18px 18px 4px;padding:10px 14px;line-height:1.4"},t)); if(extra) chat.append(extra); setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),30); };
+  const scroll=()=>setTimeout(()=>window.scrollTo(0,document.body.scrollHeight),30);
+  const bot=(t,extra,tone)=>{ chat.append(el("div",{style:`align-self:flex-start;max-width:86%;background:${tone==="bad"?"#fdecea":tone==="ok"?"#eaf4e4":"var(--card,#fff)"};border:1px solid ${tone==="bad"?"#e7a59c":tone==="ok"?"#a9c99a":"var(--line,#e6dfd3)"};border-radius:18px 18px 18px 4px;padding:10px 14px;line-height:1.4`},t)); if(extra) chat.append(extra); scroll(); };
   const you=t=>chat.append(el("div",{style:"align-self:flex-end;max-width:86%;background:var(--ink,#241a15);color:var(--paper,#f4f1ea);border-radius:18px 18px 4px 18px;padding:10px 14px"},t));
   const chips=(list,onPick)=>el("div",{style:"display:flex;flex-wrap:wrap;gap:6px"}, ...list.map(([label,val])=>el("button",{type:"button",class:"chip",style:"padding:8px 12px",onclick:ev=>{ ev.currentTarget.parentNode.remove(); onPick(val,label); }},label)));
   const askInput=(ph,type,onOk)=>{ const i=el("input",{class:"input",type:type||"text",placeholder:ph,...(type==="number"?{step:"0.01",min:"0",inputmode:"decimal"}:{})});
     const row=el("form",{style:"display:flex;gap:6px",onsubmit:e=>{ e.preventDefault(); const v=i.value.trim(); if(!v) return; if(onOk(v)!==false) row.remove(); }}, i, el("button",{class:"btn btn-brass",type:"submit"},"Next"));
     setTimeout(()=>i.focus(),60); return row; };
+  const srcLabel=s=>({Business:"café cash",GCash:"café GCash",Bank:"café bank",Personal:"your own money"}[s]||s);
 
   const x={};
+  const steps={ amount:askAmount, category:askCategory, items:askItems, supplier:askSupplier, paid:askPaid, photo:askPhoto, confirm:askPhoto };
   function start(){
     Object.keys(x).forEach(k=>delete x[k]);
-    const sug=quickLogSuggestions();
-    bot(`Hi ${me.split(" ")[0]||""}! What did you buy?`.replace("Hi !","Hi!"),
-      el("div",{style:"display:flex;flex-direction:column;gap:8px"},
-        sug.length?chips(sug.map(s=>[s.text,s]),(s)=>{ x.what=s.text; x.sug=s; you(s.text); askAmount(); }):null,
-        askInput("Type what you bought","text",v=>{ x.what=v; you(v); askAmount(); })));
+    const d=qlDraftGet();
+    if(d && d.x && d.x.what){
+      bot(`You were logging ${d.x.what}${d.x.amount?` · ${peso(d.x.amount)}`:""}. Carry on?`,
+        chips([["Carry on","go"],["Start over","new"]],v=>{ if(v==="go"){ Object.assign(x,d.x); you("Carry on"); (steps[d.step]||askAmount)(); } else { qlDraftClear(); you("Start over"); askWhat(); } }));
+      return;
+    }
+    askWhat();
+  }
+  function askWhat(){
+    const sug=quickLogSuggestions(), first=me.split(" ")[0];
+    const box=el("div",{style:"display:flex;flex-direction:column;gap:8px"});
+    const pick=(text,s)=>{ box.remove(); x.what=text; x.sug=s||null; you(text); askAmount(); };
+    if(sug.length) box.append(chips(sug.map(s=>[s.text,s]),s=>pick(s.text,s)));
+    box.append(askInput("Type what you bought","text",v=>{ pick(v,null); }));
+    bot(first?`Hi ${first}! What did you buy?`:"Hi! What did you buy?", box);
   }
   function askAmount(){
+    qlDraftSet(x,"amount");
     const last=x.sug&&x.sug.amount>0?x.sug.amount:null;
     const box=el("div",{style:"display:flex;flex-direction:column;gap:8px"});
-    box.append(...[last?chips([[`Same as last time · ${peso(last)}`,last]],v=>{ box.remove(); x.amount=v; you(peso(v)); askCategory(); }):null,
-      askInput("₱ amount","number",v=>{ const a=parseFloat(v); if(!(a>0)){ toast("Type the amount","bad"); return false; } box.remove(); x.amount=Math.round(a*100)/100; you(peso(x.amount)); askCategory(); })].filter(Boolean));
+    if(last) box.append(chips([[`Same as last time · ${peso(last)}`,last]],v=>{ box.remove(); x.amount=v; you(peso(v)); askCategory(); }));
+    box.append(askInput("₱ amount","number",v=>{ const a=parseFloat(v); if(!(a>0)){ toast("Type the amount","bad"); return false; } box.remove(); x.amount=Math.round(a*100)/100; you(peso(x.amount)); askCategory(); }));
     bot("How much was it?", box);
   }
   function askCategory(){
+    qlDraftSet(x,"category");
     const cats=expenseCategories();
     if(x.sug&&x.sug.category&&cats.includes(x.sug.category)){
-      bot(`I'll file it under ${x.sug.category}.`, chips([["👍 OK",x.sug.category],["Change it",null]],v=>{ if(v){ x.category=v; you("OK"); askPaid(); } else { you("Change it"); pickCategory(); } }));
+      bot(`I'll file it under ${x.sug.category}.`, chips([["👍 OK",x.sug.category],["Change it",""]],v=>{ if(v){ x.category=v; you("OK"); afterCategory(); } else { you("Change it"); pickCategory(); } }));
     } else pickCategory();
   }
   function pickCategory(){
     const used=new Map(); (State.data.expenses||[]).forEach(e=>{ if(e.category) used.set(e.category,(used.get(e.category)||0)+1); });
     const cats=[...expenseCategories()].sort((a,b)=>(used.get(b)||0)-(used.get(a)||0));
-    bot("Which kind of expense is it?", chips(cats.map(c=>[c,c]),v=>{ x.category=v; you(v); askPaid(); }));
+    bot("Which kind of expense is it?", chips(cats.map(c=>[c,c]),v=>{ x.category=v; you(v); afterCategory(); }));
+  }
+  /* Inventory and Ingredients follow the same rule as Money out: say what was bought, and stock goes up */
+  function afterCategory(){
+    x.items=[];
+    if(State.v>=11 && isStockCategory(x.category) && (State.data.ingredients||[]).length) askItems(); else askSupplier();
+  }
+  function askItems(){
+    qlDraftSet(x,"items");
+    x.items=x.items||[];
+    const box=el("div",{style:"display:flex;flex-direction:column;gap:8px"});
+    const done=()=>{ box.remove(); askSupplier(); };
+    const last=!x.items.length && x.sug && Array.isArray(x.sug.items) ? x.sug.items.filter(l=>(State.data.ingredients||[]).some(i=>i.id===l.ingredient_id)) : [];
+    if(last.length) box.append(chips([[`Same as last time · ${last.map(qlItemText).join(", ")}`,"same"]],()=>{
+      box.remove(); x.items=last.map(l=>({...l, lid:newLid(), amount:null, update_cost:null})); you(x.items.map(qlItemText).join(", ")); askSupplier(); }));
+    const guess=qlIngredientGuess(x.what, 6).filter(i=>!x.items.some(l=>l.ingredient_id===i.id));
+    const pickIng=i=>{ box.remove(); you(i.name); askQty(i); };
+    if(guess.length) box.append(chips(guess.map(i=>[i.name,i]),pickIng));
+    const found=el("div",{});
+    const search=askInput("Type to find the item","text",v=>{ showFound(v); return false; });
+    const showFound=v=>{ found.innerHTML=""; const q=v.toLowerCase(); const hits=(State.data.ingredients||[]).filter(i=>String(i.name||"").toLowerCase().includes(q)).slice(0,8);
+      found.append(hits.length ? chips(hits.map(i=>[i.name,i]),pickIng) : el("div",{class:"muted",style:"font-size:13px"},"Nothing in Inventory by that name. Try another word, or skip and the owner adds it later.")); scroll(); };
+    search.querySelector("input").addEventListener("input",e=>{ const v=e.target.value.trim(); if(v.length>=2) showFound(v); else found.innerHTML=""; });
+    box.append(search, found, chips([[x.items.length?"That's all":"Skip, not for stock","skip"]],()=>{ you(x.items.length?"That's all":"Skip"); done(); }));
+    bot(x.items.length?"Anything else for stock?":"Which item from Inventory did you buy? Stock goes up when you save.", box);
+  }
+  function askQty(ing){
+    const canPacks=Number(ing.pack_size)>0, unit=ing.unit||"units";
+    const box=el("div",{style:"display:flex;flex-direction:column;gap:8px"});
+    const add=(mode,v)=>{ const n=Math.round(v*1000)/1000;
+      const l={lid:newLid(), ingredient_id:ing.id, name:ing.name, unit, mode, packs:mode==="packs"?n:null, qty:mode==="packs"?n*Number(ing.pack_size):n, amount:null, update_cost:null};
+      box.remove(); x.items.push(l); you(qlItemText(l)); qlDraftSet(x,"items"); askItems(); };
+    const ask=mode=>{ box.innerHTML="";
+      if(mode==="packs") box.append(chips([["1",1],["2",2],["3",3],["5",5]],v=>add("packs",v)));
+      box.append(askInput(mode==="packs"?"Number of packs":`How many ${unit}`,"number",v=>{ const n=parseFloat(v); if(!(n>0)){ toast("Type how many","bad"); return false; } add(mode,n); }));
+      if(canPacks) box.append(chips([[mode==="packs"?`Count in ${unit} instead`:"Count in packs instead",mode==="packs"?"units":"packs"]],m=>{ chat.append(box); ask(m); }));
+      scroll(); };
+    ask(canPacks?"packs":"units");
+    bot(canPacks?`How many packs of ${ing.name}? (1 pack = ${fmtQty(ing.pack_size,unit)})`:`How many ${unit} of ${ing.name}?`, box);
+  }
+  function askSupplier(){
+    qlDraftSet(x,"supplier");
+    const box=el("div",{style:"display:flex;flex-direction:column;gap:8px"});
+    const pick=v=>{ box.remove(); x.supplier=v; you(v||"Skip"); askPaid(); };
+    let list=qlSuppliers(); if(x.sug&&x.sug.supplier) list=[x.sug.supplier,...list.filter(t=>t.toLowerCase()!==x.sug.supplier.toLowerCase())].slice(0,6);
+    if(list.length) box.append(chips(list.map(t=>[t,t]),v=>pick(v)));
+    box.append(askInput("Shop or supplier name","text",v=>{ pick(v.slice(0,80)); }), chips([["Skip",""]],()=>pick("")));
+    bot("Where did you buy it?", box);
   }
   function askPaid(){
+    qlDraftSet(x,"paid");
     const opts=[["💵 Café cash","Business"],["📱 Café GCash","GCash"],...(cafeHasBank()?[["🏦 Café bank","Bank"]]:[])];
     const mine=activePartners().find(p=>p.name&&me&&p.name.toLowerCase()===me.toLowerCase());
     if(mine) opts.push(["👛 My own money","Personal"]);
-    bot("What did you pay with?", chips(opts,(v,l)=>{ x.source=v; x.partner=v==="Personal"?mine:null; you(l); askPhoto(); }));
+    bot("What did you pay with?", chips(opts,(v,l)=>{ x.source=v; x.partnerId=v==="Personal"?mine.id:null; you(l); askPhoto(); }));
   }
   function askPhoto(){
-    const file=el("input",{type:"file",accept:"image/*",capture:"environment",style:"display:none",onchange:async()=>{
-      if(!file.files||!file.files[0]) return; box.remove(); you("📷 Receipt photo");
-      const wait=el("div",{class:"muted",style:"font-size:13px"},"Uploading…"); chat.append(wait);
-      try{ x.receipt=(await uploadFile(file.files[0],"receipts")).url; wait.remove(); confirmStep(); }
-      catch(e){ wait.remove(); toast("The photo didn't upload: "+e.message,"bad"); x.receipt=null; askPhoto(); } }});
+    qlDraftSet(x,"photo");
+    const file=el("input",{type:"file",accept:"image/*",capture:"environment",style:"display:none",onchange:()=>{
+      if(!file.files||!file.files[0]) return; box.remove(); x.photo=file.files[0]; x.noReceipt=false; you("📷 Receipt photo"); confirmStep(); }});
     const box=el("div",{style:"display:flex;flex-wrap:wrap;gap:6px"},
       el("button",{type:"button",class:"btn btn-brass",onclick:()=>file.click()},"📷 Take a photo"),
-      el("button",{type:"button",class:"chip",style:"padding:8px 12px",onclick:()=>{ box.remove(); you("No receipt"); x.receipt=null; x.noReceipt=true; confirmStep(); }},"No receipt"), file);
+      el("button",{type:"button",class:"chip",style:"padding:8px 12px",onclick:()=>{ box.remove(); you("No receipt"); x.photo=null; x.noReceipt=true; confirmStep(); }},"No receipt"), file);
     bot("Take a photo of the receipt.", box);
   }
   function confirmStep(){
-    const src={Business:"café cash",GCash:"café GCash",Bank:"café bank",Personal:"your own money"}[x.source]||x.source;
-    bot(el("div",{}, el("b",{},`${x.what} · ${peso(x.amount)}`), el("div",{class:"muted",style:"font-size:13px"},`${x.category} · paid with ${src} · ${x.receipt?"receipt photo saved":"no receipt"}`)),
-      el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"},
-        el("button",{type:"button",class:"btn btn-brass",onclick:async ev=>{ ev.target.disabled=true; await save(ev.target.parentNode); }},"Save"),
-        el("button",{type:"button",class:"btn btn-ghost",onclick:()=>{ chat.innerHTML=""; start(); }},"Start over")));
+    qlDraftSet(x,"confirm");
+    const btns=el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"});
+    const saveBtn=el("button",{type:"button",class:"btn btn-brass",onclick:()=>save(btns,saveBtn)},"Save");
+    btns.append(saveBtn, el("button",{type:"button",class:"btn btn-ghost",onclick:()=>{ qlDraftClear(); chat.innerHTML=""; start(); }},"Start over"));
+    bot(el("div",{}, el("b",{},`${x.what} · ${peso(x.amount)}`),
+      (x.items||[]).length?el("div",{style:"font-size:13px"},"🧾 "+x.items.map(qlItemText).join(", ")+" (adds to stock)"):null,
+      el("div",{class:"muted",style:"font-size:13px"},`${x.category}${x.supplier?` · from ${x.supplier}`:""} · paid with ${srcLabel(x.source)} · ${x.photo?"receipt photo ready":"no receipt"}`)), btns);
   }
-  async function save(btns){
-    const tag=shiftTag()||{};
-    const row={spent_at:tag.shift_id&&shiftById(tag.shift_id)?shiftDay(shiftById(tag.shift_id)):todayISO(), supplier:"", description:`${x.what} (${me})`,
+  async function save(btns, saveBtn){
+    saveBtn.disabled=true; saveBtn.textContent="Saving…";
+    const tag=shiftTag()||{}, sh=tag.shift_id?shiftById(tag.shift_id):null;
+    const items=Array.isArray(x.items)?x.items:[];
+    const row={spent_at:sh?shiftDay(sh):todayISO(), supplier:x.supplier||"", description:`${x.what} (${me})`,
       category:x.category, amount:x.amount, expense_type:"Consumables", source:x.source, status:isOwner()?"approved":"pending",
-      has_receipt:x.receipt?"Yes":"No", ...(x.receipt?{receipt_url:x.receipt}:{}), ...(x.source==="Business"?tag:{}),
-      ...(x.partner?{partner_id:x.partner.id}:{}),
-      ...(State.v>=11 ? {purchase_items:[], needs_items: isStockCategory(x.category)} : {})};
+      has_receipt:x.photo?"Yes":"No", ...(x.source==="Business"?tag:{staff_name:me}),
+      ...(x.partnerId?{partner_id:x.partnerId}:{}),
+      ...(State.v>=11 ? {purchase_items:items, needs_items: isStockCategory(x.category) && !items.length} : {})};
+    let saved=null;
     try{
-      await ins("expenses",row); await refresh("expenses"); btns.remove();
-      bot(x.receipt
-        ? "Saved ✓ Please keep the paper receipt too. For BIR, the original official receipt or invoice is what counts, so drop it in the receipt box."
-        : "Saved ✓ With no receipt, BIR may not let you count this as a business expense. If you can, ask the shop for an official receipt and keep it in the receipt box.",
-        el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"},
-          el("button",{type:"button",class:"btn btn-brass",onclick:()=>{ chat.innerHTML=""; start(); }},"Log another"),
-          isStockCategory(x.category)&&isOwner()?el("button",{type:"button",class:"btn btn-ghost",onclick:()=>openSection("expenses")},"Add what was bought to stock"):null));
-    }catch(e){ btns.querySelector("button").disabled=false; toast(e.message,"bad"); }
+      saved=await qlWithTimeout(ins("expenses",row), 25000, "No answer from the server after 25 seconds. Check the internet and try again.");
+    }catch(e){
+      saveBtn.disabled=false; saveBtn.textContent="Try again";
+      bot(`It didn't save: ${e.message||e}. Nothing was logged yet, so tap Try again.`, null, "bad");
+      return;
+    }
+    qlDraftClear(); btns.remove();
+    try{ await Promise.all([refresh("expenses"), items.length?refresh("ingredients"):null]); }catch(_){}
+    const inLedger=(State.data.expenses||[]).some(e=>e.id===saved.id);
+    bot(`Saved to the expense ledger ✓ ${x.what} · ${peso(x.amount)}${items.length?`. Stock updated: ${items.map(qlItemText).join(", ")}`:""}${isOwner()?"":" (waits for the owner to approve)"}${inLedger?"":". It may take a moment to show."}`, null, "ok");
+    if(x.photo){
+      const wait=el("div",{class:"muted",style:"font-size:13px"},"Uploading the receipt photo…"); chat.append(wait); scroll();
+      const tryUpload=async()=>{
+        try{
+          const small=await qlShrinkPhoto(x.photo);
+          const up=await qlWithTimeout(uploadFile(small,"receipts"), 45000, "The upload took too long");
+          await upd("expenses", saved.id, {receipt_url:up.url, has_receipt:"Yes"});
+          refresh("expenses").catch(()=>{});
+          wait.remove(); bot("Receipt photo attached ✓", null, "ok"); after(true);
+        }catch(e){
+          wait.remove();
+          const again=el("button",{type:"button",class:"btn btn-ghost btn-sm",onclick:()=>{ again.parentNode.remove(); chat.append(wait); tryUpload(); }},"Try the photo again");
+          bot(`The expense is saved, but the photo didn't upload: ${e.message||e}.`, el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"}, again,
+            el("button",{type:"button",class:"btn btn-ghost btn-sm",onclick:ev=>{ ev.currentTarget.parentNode.remove(); after(false); }},"Skip the photo")), "bad");
+        }
+      };
+      tryUpload();
+    } else after(false);
+  }
+  function after(hasPhoto){
+    bot(hasPhoto||!x.noReceipt
+        ? "Please keep the paper receipt too. For BIR, the original official receipt or invoice is what counts, so drop it in the receipt box."
+        : "With no receipt, BIR may not let you count this as a business expense. If you can, ask the shop for an official receipt and keep it in the receipt box.",
+      el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"},
+        el("button",{type:"button",class:"btn btn-brass",onclick:()=>{ chat.innerHTML=""; start(); }},"Log another"),
+        isStockCategory(x.category)&&isOwner()&&!(x.items||[]).length?el("button",{type:"button",class:"btn btn-ghost",onclick:()=>openSection("expenses")},"Add what was bought to stock"):null));
   }
   start();
 }
-
 /* Quick expense (date, amount, category, notes; ingredients → what was bought) */
 function quickExpense(){
   const qSh=myOpenShift();
