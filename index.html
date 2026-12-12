@@ -1091,9 +1091,19 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .k2-cart-h small{margin-left:10px;margin-right:auto}
 @media (max-width:900px){ .k2wrap{grid-template-columns:minmax(0,1fr)} .k2-top .k2-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .k2-top>div{min-width:0} }
 @media (max-width:640px){ .fun-hero:not(.h-sell) .fh-emo{font-size:30px;right:10px;top:8px} .fun-hero:not(.h-sell) .fh-t{font-size:18px;margin-top:26px} }
+/* drawn icons in place of emoji */
+.app-ico .ai-sq{color:#fff}
+.app-ico .ai-sq .di{width:1.1em;height:1.1em}
+.fun-hero .fh-emo{color:rgba(255,255,255,.96)}
+.prod .ph.ph-none{color:var(--bean)}
+.k2-group-h .kg-e{color:var(--ink)}
+.empty .big .di{opacity:.75}
+.fun-tabbar button .tb-e .di{width:1em;height:1em}
+.fun-tabbar button.on .tb-e{color:var(--terra,#c2461b)}
 </style>
 </head>
 <body>
+<script src="drawn-icons.js"></script>
 
 <!-- ============ LOADING ============ -->
 <div id="loadingView" class="loading-screen"><span class="spinner"></span><div>Loading Kaha…</div></div>
@@ -10052,7 +10062,7 @@ function openCustomerKiosk(){
     btn.disabled=true; btn.textContent="Sending…";
     const total=kTotal(), who=KNAME.trim();
     try{
-      await ins("parked_orders",{label:`🧋 ${who}`, ...(State.v>=28?{customer_name:who}:{}), items:kItems(), discount:0, tip:0, payment_method:KPAY,
+      await ins("parked_orders",{label:`Self-serve: ${who}`, ...(State.v>=28?{customer_name:who}:{}), items:kItems(), discount:0, tip:0, payment_method:KPAY,
         note:`Self-serve order · wants to pay by ${KPAY}`});
       try{ await refresh("parked_orders"); }catch(_){}
       KSENT++;
