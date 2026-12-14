@@ -2679,7 +2679,7 @@ function renderShifts(root){
   const head=el("div",{class:"section-head"}, el("h2",{},"Shift History Log"), renderCustomDateFilter("staff", ()=>go("shifts")));
   root.append(head);
   
-  let rawRows = State.data.shifts || [];
+  let rawRows = [...(State.data.shifts || []), ...(State.v>=6?allOwnerShifts():[])];
   let rangeFiltered = filterByDateRange(rawRows, "time_in", DateRanges.staff);
   root.append(renderTableControls("shifts", "Search shifts by name...", () => go("shifts")));
 
@@ -2699,7 +2699,16 @@ function renderShifts(root){
     )));
     const tb=el("tbody");
     rows.forEach(s=>{
-      const hrs = s.time_out ? ((new Date(s.time_out)-new Date(s.time_in))/3.6e6) : null;
+      const hrs = s.time_out&&!s.virtual ? ((new Date(s.time_out)-new Date(s.time_in))/3.6e6) : null;
+      if(s.virtual){ const n=salesOfShift(s).filter(isActiveSale).length;
+        tb.append(el("tr",{},
+          el("td",{class:"muted"},fmtDate(s.business_date)),
+          el("td",{style:"font-weight:600"},OWNER_SHIFT_NAME, el("div",{class:"muted",style:"font-size:11.5px;font-weight:400"},`Nobody clocked in · ${n} sale${n===1?"":"s"}`)),
+          el("td",{}, new Date(s.time_in).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"})),
+          el("td",{}, s.time_out? new Date(s.time_out).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}) : el("span",{class:"tag consumables"},"Selling now")),
+          el("td",{class:"num"},"—"),
+          el("td",{}, el("span",{class:"muted"},s.handed_to?`Handed to ${s.handed_to.name}`:"See Reconciliation"))));
+        return; }
       tb.append(el("tr",{},
         el("td",{class:"muted"},fmtDate(s.time_in||s.shift_date)),
         el("td",{style:"font-weight:600"},s.name||"—"),
@@ -2710,7 +2719,7 @@ function renderShifts(root){
           el("button",{class:"iconbtn",title:"Edit / correct",onclick:()=>editShift(s)},"✎"),
           el("button",{class:"iconbtn",onclick:()=>confirmDel("this shift",async()=>{await del("shifts",s.id);await refresh("shifts");go("shifts");})},"🗑")) : el("span",{class:"muted"},"—"))));
     });
-    const totH=rows.reduce((a,s)=> a + (s.time_out? (new Date(s.time_out)-new Date(s.time_in))/3.6e6 : 0),0);
+    const totH=rows.reduce((a,s)=> a + (s.time_out&&!s.virtual? (new Date(s.time_out)-new Date(s.time_in))/3.6e6 : 0),0);
     t.append(tb);
     t.append(el("tfoot",{},el("tr",{}, el("td",{colspan:"4",style:"font-weight:700"},`${rows.length} shift(s)`), el("td",{class:"num",style:"font-weight:700"},totH.toFixed(2)), el("td",{}))));
     tw.append(t); root.append(tw);
@@ -4632,8 +4641,9 @@ function moneyMoveText(x){
 const waitingMoves = () => moneyLog().filter(x=>x.status==="waiting" && ["owner_took","move"].includes(x.kind));
 /* cash handed out of the drawer during a shift (not at closing): the clock-out count expects it gone */
 function moneyOutOfShift(sh){
-  return moneyLog().filter(x=>x.shift_id===sh.id && !x.closing && x.from==="Cash" && ["owner_took","move"].includes(x.kind) && x.status!=="dismissed")
-    .reduce((a,x)=>a+Number(x.amount||0),0);
+  const list = sh.virtual ? ownerItems(sh,"move")
+    : [...moneyLog().filter(x=>x.shift_id && x.shift_id===sh.id && !x.closing && x.from==="Cash" && ["owner_took","move"].includes(x.kind) && x.status!=="dismissed"), ...untaggedOn(sh,"move")];
+  return list.reduce((a,x)=>a+Number(x.amount||0),0);
 }
 
 /* ---------- owner: entries waiting for the books ---------- */
@@ -5516,8 +5526,15 @@ async function clockIn(){
   const when=new Date();
   const row={name,shift_date:businessDayForClock(name, when),time_in:when.toISOString()};
   if(State.v>=6){ const st=(State.data.staff_roster||[]).find(r=>r.name===name); if(st) row.staff_id=st.id; }
+  // the owner was selling with nobody clocked in: save that as the owner shift so this shift starts from its cash
+  let handed=null;
+  if(State.v>=6 && !(State.data.shifts||[]).some(s=>!s.time_out)){
+    try{ await refreshRecon(); }catch(_){}
+    handed=await handOverOwnerShift(when);
+  }
   try{ await ins("shifts",row); await refresh("shifts");
-       if(State.section) go(State.section); toast(name+" clocked in","ok"); }catch(e){ toast(e.message,"bad"); }
+       if(State.section) go(State.section);
+       toast(handed ? `${name} clocked in and takes over the register from the owner shift (${peso(handed.calc.expected)} expected)` : name+" clocked in","ok"); }catch(e){ toast(e.message,"bad"); }
 }
 
 const resultOf = v => Math.abs(v)<0.005 ? "match" : (v>0 ? "over" : "short");
@@ -7405,25 +7422,152 @@ function shiftById(id){ return id ? (State.data.shifts||[]).find(s=>s.id===id)||
 function expenseDay(e){ const sh=shiftById(e.shift_id); return sh ? shiftDay(sh) : String(e.spent_at||localISO(e.created_at)).slice(0,10); }
 function swapDay(x){ if(x.business_date) return x.business_date; const sh=shiftById(x.shift_id); return sh ? shiftDay(sh) : localISO(x.created_at); }
 function salesOfShift(sh){
+  if(sh.virtual) return ownerItems(sh,"sale");
   const tin=new Date(sh.time_in), tout=sh.time_out?new Date(sh.time_out):new Date();
-  return (State.data.sales||[]).filter(s=>{
-    if(s.shift_id) return s.shift_id===sh.id;
-    const d=new Date(s.sold_at||s.created_at);
-    if(!(d>=tin && d<=tout)) return false;
-    if(State.v<6) return true;
-    const who=s.staff_name||"";
-    return !who || who===sh.name;
-  });
+  if(State.v<6) return (State.data.sales||[]).filter(s=> s.shift_id ? s.shift_id===sh.id : (d=>d>=tin&&d<=tout)(new Date(s.sold_at||s.created_at)));
+  // a sale saved with no shift (owner selling, or a device that hadn't seen the clock-in) goes on the drawer open then
+  return [...(State.data.sales||[]).filter(s=>s.shift_id && s.shift_id===sh.id), ...untaggedOn(sh,"sale")];
 }
 function expensesOfShift(sh){
+  if(sh.virtual) return ownerItems(sh,"expense");
   const tin=new Date(sh.time_in), tout=sh.time_out?new Date(sh.time_out):new Date();
-  return (State.data.expenses||[]).filter(e=> e.shift_id ? e.shift_id===sh.id
-    : (State.v<6 && (d=>d>=tin&&d<=tout)(new Date(e.created_at))));
+  if(State.v<6) return (State.data.expenses||[]).filter(e=> e.shift_id ? e.shift_id===sh.id : (d=>d>=tin&&d<=tout)(new Date(e.created_at)));
+  return [...(State.data.expenses||[]).filter(e=>e.shift_id && e.shift_id===sh.id), ...untaggedOn(sh,"expense")];
+}
+
+/* ---------- Owner shift: money taken in or paid out while nobody was clocked in ----------
+   Nothing new is saved for this. Anything logged with no shift goes on whichever drawer was open at that
+   moment. What's left (the owner running the café without clocking in) is grouped into an "Owner" shift for
+   that business day. It hands its cash to the next person who clocks in, or the owner counts it at closing. */
+const OWNER_SHIFT_NAME="Owner";
+const OWNER_DAY_CUTOFF=12;   // before noon still counts as the night before (the café runs 4 PM to 9 AM)
+function ownerBizDay(t){ const d=new Date(t); if(d.getHours()<OWNER_DAY_CUTOFF) d.setDate(d.getDate()-1); return localISO(d); }
+function drawerHolderAt(t){
+  const ms=+new Date(t), now=Date.now();
+  return (State.data.shifts||[]).filter(s=>s.time_in && +new Date(s.time_in)<=ms && (s.time_out?+new Date(s.time_out):now)>=ms)
+    .sort((a,b)=>new Date(a.time_in)-new Date(b.time_in))[0]||null;
+}
+let OWNER_IDX=null;
+function ownerIndex(){
+  const D=State.data, ml=moneyLog();
+  const key=[D.sales,D.expenses,D.shifts,D.cash_swaps,ml,(D.sales||[]).length,(D.expenses||[]).length,(D.shifts||[]).length,(D.cash_swaps||[]).length,ml.length,
+    (D.shifts||[]).map(s=>s.id+(s.time_out||"")).join(),Math.floor(Date.now()/60000)];
+  if(OWNER_IDX && OWNER_IDX.key.every((k,i)=>k===key[i])) return OWNER_IDX;
+  // no shift, or a shift that was deleted later (an owner clock-in removed from Shifts)
+  const loose=x=>!x.shift_id || !shiftById(x.shift_id);
+  const items=[];
+  const add=(kind,row,t)=>{ if(t && !isNaN(new Date(t))) items.push({kind,row,t:new Date(t)}); };
+  (D.sales||[]).filter(loose).forEach(s=>add("sale",s,s.sold_at||s.created_at));
+  (D.expenses||[]).filter(loose).forEach(e=>add("expense",e,e.created_at));
+  (D.cash_swaps||[]).filter(loose).forEach(x=>add("swap",x,x.created_at));
+  ml.filter(x=>!x.shift_id && !x.closing && x.from==="Cash" && ["owner_took","move"].includes(x.kind) && x.status!=="dismissed").forEach(x=>add("move",x,x.at));
+  items.sort((a,b)=>a.t-b.t);
+  const onShift=new Map(), free=[];
+  items.forEach(it=>{ const h=drawerHolderAt(it.t);
+    if(h && it.row.shift_id) return;   // tagged to a deleted shift while someone held the drawer: left out, as before
+    if(h){ if(!onShift.has(h.id)) onShift.set(h.id,[]); onShift.get(h.id).push(it); } else free.push(it); });
+  // sales show someone was working the counter: they start an owner shift. Cash paid out, swaps and money
+  // moves join an owner shift when they happen during it (or up to an hour before its first sale).
+  const starts=(D.shifts||[]).filter(s=>s.time_in).map(s=>({t:+new Date(s.time_in), sh:s})).sort((a,b)=>a.t-b.t);
+  const byDay=new Map(), today=ownerBizDay(new Date()), anyOpen=(D.shifts||[]).some(s=>!s.time_out);
+  let cur=null;
+  free.filter(it=>it.kind==="sale" && isActiveSale(it.row)).forEach(it=>{
+    const day=ownerBizDay(it.t), ms=+it.t;
+    if(cur && (cur.business_date!==day || starts.some(x=>x.t>cur._last && x.t<=ms))) cur=null;
+    if(!cur){ cur={virtual:true, name:OWNER_SHIFT_NAME, business_date:day, shift_date:day, time_in:it.t.toISOString(), time_out:null, items:[], _last:ms};
+      if(!byDay.has(day)) byDay.set(day,[]); byDay.get(day).push(cur); }
+    cur.items.push(it); cur._last=ms;
+  });
+  byDay.forEach((list,day)=>list.forEach((b,i)=>{
+    b.id=`owner:${day}:${i+1}`;
+    const next=starts.find(x=>x.t>b._last && shiftDay(x.sh)===day);
+    if(next){ b.time_out=new Date(next.t).toISOString(); b.handed_to=next.sh; }
+    else if(day===today && i===list.length-1 && !anyOpen) b.time_out=null;          // still running
+    else b.time_out=new Date(b._last).toISOString();
+  }));
+  const other=it=> it.kind==="expense" ? isRegisterExpense(it.row) : it.kind==="swap" ? liveSwap(it.row) : it.kind==="move";
+  free.filter(other).forEach(it=>{
+    const ms=+it.t, b=(byDay.get(ownerBizDay(it.t))||[]).find(b=>ms>=+new Date(b.time_in)-36e5 && ms<=(b.time_out?+new Date(b.time_out):Date.now()));
+    if(b) b.items.push(it);
+  });
+  OWNER_IDX={key, onShift, byDay};
+  return OWNER_IDX;
+}
+function ownerShiftsOfDay(day){ return (ownerIndex().byDay.get(day)||[]); }
+function allOwnerShifts(){ return [...ownerIndex().byDay.values()].flat(); }
+function runningOwnerShift(){ return allOwnerShifts().find(b=>!b.time_out)||null; }
+function ownerItems(b,kind){ return b.items.filter(it=>it.kind===kind).map(it=>it.row); }
+function untaggedOn(sh,kind){ return (ownerIndex().onShift.get(sh.id)||[]).filter(it=>it.kind===kind).map(it=>it.row); }
+// business day a sale counts on in reconciliation: its drawer's day
+function drawerDayOfSale(s){
+  const sh=shiftById(s.shift_id); if(sh) return shiftDay(sh);
+  if(State.v<6) return saleDay(s);
+  const t=s.sold_at||s.created_at, h=drawerHolderAt(t);
+  return h ? shiftDay(h) : ownerBizDay(t);
+}
+/* Write the owner shift down as a closed shift so the next count starts from it (the server reads saved shifts). */
+async function saveOwnerShift(b, timeOut, counted){
+  const c=expectedCashForShift(b);
+  const first=b.items.reduce((m,it)=>Math.min(m,+it.t),+new Date(b.time_in));   // include cash paid out just before the first sale
+  const row={name:OWNER_SHIFT_NAME, shift_date:b.business_date, business_date:b.business_date, time_in:new Date(first).toISOString(), time_out:timeOut,
+             opening_cash:c.opening, opening_source:c.opening_source, expected_cash:c.expected};
+  if(counted!=null){ const v=Math.round((counted-c.expected)*100)/100; Object.assign(row,{counted_cash:counted, variance:v, count_result:resultOf(v)}); }
+  const saved=await ins("shifts",row);
+  return {calc:c, row:Array.isArray(saved)?saved[0]:saved};
+}
+/* Someone clocks in while the owner has been selling with nobody clocked in: the owner hands the drawer over. */
+async function handOverOwnerShift(when){
+  if((State.data.shifts||[]).some(s=>!s.time_out)) return null;
+  const b=runningOwnerShift(); if(!b) return null;
+  const out=new Date(Math.max(+new Date(b.time_in), +when-1000)).toISOString();
+  try{ return await saveOwnerShift(b, out, null); }catch(e){ toast("Couldn't save the owner shift: "+e.message,"bad"); return null; }
+}
+/* Owner counts the drawer for an owner shift (closing alone, or later from Reconciliation). */
+function countOwnerShift(b){
+  if(!isOwner()) return toast("Only the owner can count the owner shift","bad");
+  const calc=expectedCashForShift(b);
+  const cashIn=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ counted"});
+  const out=el("div",{class:"count-result"});
+  const line=(l,v)=>el("div",{},el("span",{},l),el("span",{class:"mono"},peso(v)));
+  const breakdown=el("div",{class:"recon-mini"},
+    line(`Opening cash · ${calc.opening_source}`,calc.opening),
+    line("+ Cash sales on the owner shift (incl. tips)",calc.cash_sales),
+    line("− Cash expenses on the owner shift",calc.cash_expenses),
+    calc.swap_in?line("+ GCash cash-in (cash received)",calc.swap_in):null,
+    calc.swap_out?line("− GCash cash-out (cash given)",calc.swap_out):null,
+    calc.money_out?line("− Cash handed out (owner / bank)",calc.money_out):null,
+    el("div",{class:"total"},el("span",{},"Expected in register"),el("span",{class:"mono"},peso(calc.expected))));
+  cashIn.addEventListener("input",()=>{ out.innerHTML=""; const v=parseFloat(cashIn.value); if(isNaN(v)) return;
+    const d=Math.round((v-calc.expected)*100)/100, r=resultOf(d);
+    out.append(el("span",{class:"result-tag "+r},RESULT_LABEL[r])); if(r!=="match") out.append(el("span",{class:"mono"},` ${d>0?"+":"−"}${peso(Math.abs(d))}`)); });
+  const n=salesOfShift(b).filter(isActiveSale).length;
+  openModal({title:`Count the owner shift · ${fmtDate(b.business_date)}`, body:el("div",{},
+      el("p",{class:"muted",style:"margin-top:0"},`Nobody clocked in for these ${n} sale${n===1?"":"s"}, so they're on the owner shift. Count the money in the register.`),
+      field("Total cash on register",cashIn), out, breakdown),
+    footer:bk=>[
+      el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Cancel"),
+      el("button",{class:"btn btn-primary",onclick:async ev=>{
+        const v=parseFloat(cashIn.value); if(isNaN(v)||v<0) return toast("Enter the cash counted","bad");
+        ev.target.disabled=true;
+        // the owner shift ends now, or when the next shift started if someone clocked in since
+        const nextStart=(State.data.shifts||[]).map(s=>+new Date(s.time_in)).filter(t=>t>+new Date(b.time_in)).sort((x,y)=>x-y)[0];
+        const end=new Date(Math.min(Date.now(), nextStart?nextStart-1000:Infinity)).toISOString();
+        try{
+          const {calc:c, row:saved}=await saveOwnerShift(b, end, v);
+          await refresh("shifts"); bk.remove();
+          const d=Math.round((v-c.expected)*100)/100, r=resultOf(d);
+          toast(`Owner shift counted · ${RESULT_LABEL[r]}${r==="match"?"":" "+peso(Math.abs(d))}`, r==="short"?"bad":"ok");
+          if(State.section) go(State.section);
+          if(!(State.data.shifts||[]).some(s=>!s.time_out) && b.business_date===ownerBizDay(new Date()))
+            await closingHandoff({day:b.business_date, counted:v, shiftId:saved?saved.id:null, name:State.currentUser.name||OWNER_SHIFT_NAME});
+        }catch(e){ ev.target.disabled=false; toast(e.message,"bad"); }
+      }},"Save count")]});
+  setTimeout(()=>cashIn.focus(),50);
 }
 // Overlapping shifts share one drawer, held by whoever clocked in first. A shift that clocked out
 // while that person was still on (so it didn't count) never held the cash: returns who did.
 function sharedDrawerWith(sh){
-  if(!sh.time_out || sh.counted_cash!=null || sh.expected_cash!=null) return null;
+  if(sh.virtual || !sh.time_out || sh.counted_cash!=null || sh.expected_cash!=null) return null;
   const tin=new Date(sh.time_in), out=new Date(sh.time_out);
   const holder=(State.data.shifts||[]).filter(x=>x.id!==sh.id && new Date(x.time_in)<tin && (!x.time_out || new Date(x.time_out)>out))
     .sort((a,b)=>new Date(a.time_in)-new Date(b.time_in))[0];
@@ -7435,8 +7579,13 @@ function sharedDrawerWith(sh){
 function openingForShift(sh){
   const day=shiftDay(sh);
   const endT=sh.time_out?new Date(sh.time_out):new Date();
-  const prev=(State.data.shifts||[]).filter(x=>x.id!==sh.id && shiftDay(x)===day && x.time_out && new Date(x.time_in)<new Date(sh.time_in) && new Date(x.time_out)<=new Date(+endT+3e5) && !sharedDrawerWith(x))
+  const pool=[...(State.data.shifts||[]), ...(State.v>=6?ownerShiftsOfDay(day):[])];
+  const prev=pool.filter(x=>x.id!==sh.id && shiftDay(x)===day && x.time_out && new Date(x.time_in)<new Date(sh.time_in) && new Date(x.time_out)<=new Date(+endT+3e5) && !sharedDrawerWith(x))
       .sort((a,b)=>new Date(b.time_out)-new Date(a.time_out))[0];
+  // A shift counted before owner shifts existed keeps the opening it was counted with; any gap shows on the owner row instead.
+  if(prev && prev.virtual) return (sh.opening_cash!=null && sh.counted_cash!=null && !/^Owner/.test(sh.opening_source||""))
+      ? {amount:Number(sh.opening_cash), source:sh.opening_source||"Float for the day"}
+      : {amount:expectedCashForShift(prev).expected, source:"Owner shift before (nobody clocked in)"};
   if(prev){
     if(prev.counted_cash!=null) return {amount:Number(prev.counted_cash), source:`Handed over from ${prev.name}`};
     if(prev.expected_cash!=null) return {amount:Number(prev.expected_cash), source:`${prev.name} didn't count: their expected cash`};
@@ -7449,7 +7598,15 @@ const isCashSale = s => isActiveSale(s) && (s.payment_status||"paid")!=="unpaid"
 const isRegisterExpense = e => (e.status||"approved")!=="rejected" && ["business","cash"].includes((e.source||"Business").toLowerCase());
 /* GCash cash-in / cash-out at the counter */
 const liveSwap = x => (x.status||"completed")!=="cancelled";
-function swapsOfShift(sh){ return (State.data.cash_swaps||[]).filter(x=>x.shift_id===sh.id && liveSwap(x)); }
+// What the next person started with after an owner shift, and the gap to what the owner shift should have left in the register.
+function ownerHandover(b){
+  if(!b || !b.virtual || !b.handed_to) return null;
+  const handed=openingForShift(b.handed_to).amount, exp=expectedCashForShift(b).expected;
+  return {handed, gap:Math.round((handed-exp)*100)/100, to:b.handed_to.name};
+}
+function swapsOfShift(sh){
+  if(sh.virtual) return ownerItems(sh,"swap").filter(liveSwap);
+  return [...(State.data.cash_swaps||[]).filter(x=>x.shift_id && x.shift_id===sh.id), ...(State.v>=6?untaggedOn(sh,"swap"):[])].filter(liveSwap); }
 const swapCashIn  = arr => arr.filter(x=>x.kind==="cash_in").reduce((a,x)=>a+Number(x.amount||0)+Number(x.fee||0),0);
 const swapCashOut = arr => arr.filter(x=>x.kind==="cash_out").reduce((a,x)=>a+Number(x.amount||0),0);
 // salaries marked paid from the Cash register while this shift was open (v20)
@@ -9250,7 +9407,14 @@ function drawShiftBar(){
   const box=$("#shiftBar"); if(!box) return; box.innerHTML="";
   const sh=myOpenShift();
   if(!sh){
-    if(isOwner()){ box.className="shift-bar"; box.append(el("span",{}, el("strong",{},"Owner sales"), " · no staff on shift, so sales are logged under your name and count for today")); return; }
+    if(isOwner()){ box.className="shift-bar";
+      const b=State.v>=6?runningOwnerShift():null;
+      if(!b){ box.append(el("span",{}, el("strong",{},"Owner shift"), " · nobody is clocked in, so your sales go on the owner shift and get counted at closing")); return; }
+      const n=salesOfShift(b).filter(isActiveSale).length, c=expectedCashForShift(b);
+      box.append(el("span",{}, el("strong",{},"Owner shift"),
+        ` · nobody clocked in · since ${new Date(b.time_in).toLocaleString("en-PH",{weekday:"short",hour:"numeric",minute:"2-digit"})} · ${n} sale${n===1?"":"s"} · ${peso(c.expected)} expected in the register`),
+        el("button",{class:"btn btn-ghost btn-sm",style:"margin-left:10px",onclick:()=>countOwnerShift(b)},"Count & close"));
+      return; }
     box.className="shift-bar off"; box.append(el("span",{},State.v>=6?"Not clocked in: clock in to start selling.":"Nobody clocked in")); return; }
   const n=salesOfShift(sh).filter(isActiveSale).length, nsw=swapsOfShift(sh).length;
   box.className="shift-bar on";
@@ -9278,11 +9442,10 @@ function renderReconciliation(root){
 
   const day=RECON_DAY;
   const r2=n=>Math.round(n*100)/100;
-  const shifts=(State.data.shifts||[]).filter(sh=>shiftDay(sh)===day).sort((a,b)=>new Date(a.time_in)-new Date(b.time_in));
+  const shifts=[...(State.data.shifts||[]).filter(sh=>shiftDay(sh)===day), ...(State.v>=6?ownerShiftsOfDay(day):[])].sort((a,b)=>new Date(a.time_in)-new Date(b.time_in));
   const calcs=shifts.map(sh=>expectedCashForShift(sh));
-  // a sale on a shift belongs to that shift's day, so the totals here match the table below
-  const daySet=new Set(shifts.map(sh=>sh.id));
-  const sales=(State.data.sales||[]).filter(s=>isActiveSale(s) && (shiftById(s.shift_id) ? daySet.has(s.shift_id) : saleDay(s)===day));
+  // a sale belongs to its drawer's business day, so the totals here match the table below
+  const sales=(State.data.sales||[]).filter(s=>isActiveSale(s) && drawerDayOfSale(s)===day);
   const sum=(arr,f)=>arr.reduce((a,x)=>a+f(x),0);
   const inDrawer=new Set(shifts.flatMap(sh=>salesOfShift(sh).map(s=>s.id)));
   const loose=sales.filter(s=>!inDrawer.has(s.id) && isCashSale(s));   // cash sales in no drawer count
@@ -9300,7 +9463,7 @@ function renderReconciliation(root){
     kpiCard("GCash sales",peso(gcashSales),"in",gMissing.length?`${gMissing.length} not received, left out`:""),
     kpiCard("Expenses",peso(sum(exps,e=>Number(e.amount||0))),"out",`${peso(regExp)} from the register · ${exps.filter(e=>e.status==="pending").length} pending`)));
   if(looseCash) root.append(el("div",{class:"notice",style:"margin-top:12px"},
-    `${loose.length} cash sale${loose.length===1?"":"s"} (${peso(looseCash)}) ${loose.length===1?"was":"were"} logged with nobody on shift, so no drawer count includes ${loose.length===1?"it":"them"}.`));
+    `${loose.length} cash sale${loose.length===1?"":"s"} (${peso(looseCash)}) ${loose.length===1?"isn't":"aren't"} in any drawer count.`));
   const card=el("div",{class:"card",style:"margin-top:16px;padding:0;overflow:hidden"});
   root.append(el("h2",{style:"margin:18px 0 10px"},"Shifts"), card);
   if(!shifts.length){ card.append(el("div",{class:"empty"},"No shifts on this business day.")); }
@@ -9323,8 +9486,9 @@ function renderReconciliation(root){
       const drift = counted ? r2(c.expected-exp) : 0;
       const nowVar = counted ? r2(Number(sh.counted_cash)-c.expected) : null, nowRes = counted ? resultOf(nowVar) : null;
       const shared = closed&&!counted ? sharedDrawerWith(sh) : null;
+      const own = sh.virtual, ownerRow = own || (sh.name===OWNER_SHIFT_NAME && !sh.staff_id);
       tb.append(el("tr",{},
-        el("td",{style:"font-weight:600"},sh.name),
+        el("td",{style:"font-weight:600"},sh.name, ownerRow?el("div",{class:"muted",style:"font-size:11.5px;font-weight:400"},"Nobody clocked in"):null),
         el("td",{class:"muted",style:"white-space:nowrap"},`${tm(sh.time_in)} – ${closed?tm(sh.time_out):"now"}`),
         shared?el("td",{class:"num muted"},"—"):el("td",{class:"num"}, el("div",{},peso(counted&&sh.opening_cash!=null?sh.opening_cash:c.opening)), el("div",{class:"muted",style:"font-size:11.5px"},(counted&&sh.opening_source)||c.opening_source)),
         el("td",{class:"num"},peso(c.cash_sales)), el("td",{class:"num"},peso(c.cash_expenses)),
@@ -9333,8 +9497,16 @@ function renderReconciliation(root){
         showP?el("td",{class:"num"}, (c.partner_out||c.partner_back)?money(c.partner_back-c.partner_out):"—"):null,
         shared?el("td",{class:"num muted"},"—"):el("td",{class:"num",style:"font-weight:600"},peso(exp),
           Math.abs(drift)>=0.01?el("div",{class:"muted",style:"font-size:11.5px;font-weight:400",title:"A sale, expense or swap on this shift was added, changed or cancelled after the count."},`Now ${peso(c.expected)}`):null),
-        el("td",{class:"num"}, counted?peso(sh.counted_cash):"—"),
-        el("td",{}, !closed?el("span",{class:"tag fixed"},"On shift")
+        el("td",{class:"num"}, counted?peso(sh.counted_cash):(own&&sh.handed_to)?el("div",{},peso(ownerHandover(sh).handed),el("div",{class:"muted",style:"font-size:11.5px"},"handed over")):"—"),
+        el("td",{}, own ? (!closed ? el("div",{},el("span",{class:"tag fixed"},"Selling now"), (isOwner()&&sh.business_date===ownerBizDay(new Date()))?el("button",{class:"btn btn-ghost btn-sm",style:"margin-left:6px;padding:2px 8px",onclick:()=>countOwnerShift(sh)},"Count"):null)
+              : sh.handed_to ? (h=>Math.abs(h.gap)<1
+                  ? el("span",{class:"tag cash",title:"Nobody counted between the owner and the next person, so their count includes this cash."},`Handed to ${h.to}`)
+                  : el("div",{}, el("span",{class:"result-tag "+resultOf(h.gap),style:"font-size:13px;padding:3px 10px",title:`${h.to} started with ${peso(h.handed)}, but the owner shift should have left ${peso(h.handed-h.gap)} in the register.`}, RECON_LABEL(resultOf(h.gap),h.gap)),
+                      el("div",{class:"muted",style:"font-size:11.5px;margin-top:3px"},`at handover to ${h.to}`)))(ownerHandover(sh))
+              : el("div",{},el("span",{class:"tag onetime"},"Not counted"), (isOwner()&&sh.business_date===ownerBizDay(new Date()))?el("button",{class:"btn btn-ghost btn-sm",style:"margin-left:6px;padding:2px 8px",onclick:()=>countOwnerShift(sh)},"Count"):null))
+          : !closed?el("span",{class:"tag fixed"},"On shift")
+          : (ownerRow && !counted && (n=>n)(shifts.find(x=>!x.virtual && x.id!==sh.id && Math.abs(new Date(x.time_in)-new Date(sh.time_out))<3e5)))
+            ? el("span",{class:"tag cash",title:"The owner handed the register over without counting, so the next count includes this cash."},`Handed to ${shifts.find(x=>!x.virtual && x.id!==sh.id && Math.abs(new Date(x.time_in)-new Date(sh.time_out))<3e5).name}`)
           : shared?el("span",{class:"tag cash",title:"Clocked out while this person still held the drawer, so their sales and expenses are counted on that shift."},`Shared ${shared.name}'s drawer`)
           : counted?el("div",{}, el("span",{class:"result-tag "+res,style:"font-size:13px;padding:3px 10px"}, RECON_LABEL(res,varc)),
               Math.abs(drift)>=0.01?el("div",{class:"muted",style:"font-size:11.5px;margin-top:3px"},`Now: ${RECON_LABEL(nowRes,nowVar)}`):null)
@@ -9342,7 +9514,7 @@ function renderReconciliation(root){
     });
     t.append(tb); card.append(el("div",{class:"tbl-wrap"},t));
   }
-  root.append(el("p",{class:"help",style:"margin-top:8px"},"Each shift starts with the cash the previous shift counted; the first shift starts with the day's float. When shifts overlap, the drawer stays with whoever clocked in first: everyone's sales and expenses go on that shift, and the drawer is counted whenever the person holding it clocks out. Sales after midnight stay on the shift's business day. \"Now\" shows the sum again when a sale, expense or swap changed after the count."));
+  root.append(el("p",{class:"help",style:"margin-top:8px"},"Each shift starts with the cash the previous shift counted; the first shift starts with the day's float. When shifts overlap, the drawer stays with whoever clocked in first: everyone's sales and expenses go on that shift, and the drawer is counted whenever the person holding it clocks out. Sales made while nobody was clocked in go on the Owner shift: its cash is handed to the next person who clocks in, or the owner counts it at closing. Sales after midnight stay on the shift's business day. \"Now\" shows the sum again when a sale, expense or swap changed after the count."));
 
   // GCash cash-in / cash-out for the day
   const daySwaps=(State.data.cash_swaps||[]).filter(x=>swapDay(x)===day).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
