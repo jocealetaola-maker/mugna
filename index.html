@@ -1214,8 +1214,7 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .cfb-meta{font-size:12.5px; color:var(--bean)}
 .cfb-empty{text-align:center; padding:28px 16px}
 .cfb-empty svg{width:42px; height:42px; color:var(--brass)}
-/* ============ Glass skin (Dec 2026): frosted panels over a warm Mugnâ backdrop ============
-   Everything sits under html.glass, so taking the class off brings back the old look. */
+/* ============ Glass skin (Dec 2026): frosted panels over a warm Mugnâ backdrop =====   Everything sits under html.glass, so taking the class off brings back the old look. */
 html.glass{--glass:rgba(255,255,255,.58);--glass-hi:rgba(255,255,255,.74);--glass-lo:rgba(255,255,255,.42);
   --glass-edge:rgba(255,255,255,.78);--glass-line:rgba(120,92,70,.14);--glass-blur:blur(18px) saturate(160%);
   --glass-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 12px 32px -16px rgba(70,44,24,.28),0 2px 6px -2px rgba(70,44,24,.08);
@@ -1412,6 +1411,34 @@ html.glass .app-ico .ai-sq{box-shadow:0 10px 20px -12px var(--c2),inset 0 1px 0 
   .dh-tile.t-sell{min-height:150px} .dh-tile.t-sell .dh-t{font-size:26px} .dh-tile.t-sell .dh-shift{font-size:12px;padding:5px 10px}
   .dh-fig{gap:6px} .dh-fig>div{padding:8px 9px} .dh-fig b{font-size:15px} .dh-fig small{font-size:10px;letter-spacing:.04em}
 }
+=======
+/* parked orders + tabs (debt.js) */
+.pk-paid.tab{background:var(--brass)}
+.pk-ticket.old{background:#fdf3f1}
+.park-warn{display:flex;gap:8px;align-items:flex-start;background:#fdecea;color:#9b2c1f;border:1px solid #f3c2bb;border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:13.5px;font-weight:600}
+.park-warn svg,.park-age svg{width:16px;height:16px;flex:none}
+.park-chip{gap:8px}
+.park-chip.wait{background:#fff4dc;border-color:#e7b54a}
+.park-chip.old{background:#fdecea;border-color:#d9604c}
+.park-age{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:12px;color:var(--bean);font-weight:500}
+.park-chip.old .park-age,.park-age.old{color:#b23a28;font-weight:700}
+.park-debt{padding:2px 9px;font-size:12px;min-height:0}
+.debt-strip{margin-top:10px;border:1px dashed #c9a86a;border-radius:14px;padding:8px 10px;background:#fffaf0}
+.debt-head{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:14px}
+.debt-head svg{width:18px;height:18px}
+.debt-head .btn{margin-left:auto}
+.debt-chip{cursor:pointer}
+.debt-rows{display:grid;gap:6px;margin-bottom:10px}
+.debt-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.gate-row{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.gate-row.wait{border-color:#e7b54a;background:#fffaf0}
+.gate-row.old{border-color:#d9604c;background:#fdf3f1}
+.gate-txt{min-width:180px;flex:1}
+.debt-person{padding:10px 0;border-bottom:1px solid var(--line)}
+.debt-person:last-child{border-bottom:0}
+.debt-person-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.debt-line{display:grid;grid-template-columns:170px 1fr auto auto;gap:10px;align-items:center;font-size:13.5px;padding:3px 0}
+@media (max-width:640px){ .debt-line{grid-template-columns:1fr auto auto} .debt-line>span:first-child{grid-column:1/-1} }
 </style>
 </head>
 <body>
@@ -1528,6 +1555,7 @@ html.glass .app-ico .ai-sq{box-shadow:0 10px 20px -12px var(--c2),inset 0 1px 0 
 
 <script src="stock-count.js"></script>
 <script src="shopping-list.js"></script>
+<script src="debt.js"></script>
 <script>
 /* ============================================================
    CONFIG
@@ -1742,6 +1770,7 @@ const SECTIONS = [
   {id:"pos",           label:"POS",                render:renderPOS, staff:true},
   {id:"salessummary",  label:"Sales Summary",      render:renderSalesSummary},
   {id:"reconciliation",label:"Reconciliation",     render:renderReconciliation, staff:true},
+  {id:"debt",          label:"Tabs",               render:(r,s)=>typeof renderDebt==="function"?renderDebt(r,s):r.append(el("div",{class:"card"},"Tabs need the internet to load. Reload when you're back online.")), staff:true},
   {id:"finance",       label:"Sales vs Expenses",  render:renderFinance},
   {id:"opexplan",      label:"OPEX bag",           render:renderOpexPlan},
   {id:"expenses",      label:"Expense Ledger",     render:renderExpenses},
@@ -1776,7 +1805,7 @@ const SECTIONS = [
 // Main tabs in the left bar; hovering or clicking one shows the items inside it.
 const GROUPS = [
   {id:"dash", short:"Home",     name:"Home",          icon:"grid",    items:["apphome","dashboard","quicklog"]},
-  {id:"sales", short:"Sales",    name:"Sales",              icon:"receipt", items:["pos","reconciliation"]},
+  {id:"sales", short:"Sales",    name:"Sales",              icon:"receipt", items:["pos","debt","reconciliation"]},
   {id:"money", short:"Money",   name:"Money",              icon:"coin",    items:["expenses","opexplan","balancesheet","gcashcheck","books","profit"]},
   {id:"team", short:"Team",    name:"Team",               icon:"people",  items:["myweek","shifts","staffroster","payroll","camera"]},
   {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["invcheck","menu","addons","inventory","stockcount","shopping"]},
@@ -2504,7 +2533,7 @@ function drawParked(wrap){
         el("div",{class:"oo-top"}, el("span",{class:"oo-badge"},dIc(deliv?"motorbike":"shopping-bag"),deliv?"Delivery":"Pickup"),
           el("span",{class:"oo-amt mono"},peso(parkedTotal(p)))),
         el("strong",{class:"oo-name"},String(p.label).replace(/^Online:\s*/,"").replace(/\s*·\s*(Delivery|Pickup)$/,"")),
-        el("div",{class:"oo-items"},items, t?el("span",{class:"muted"},` · ordered ${t}`):null),
+        el("div",{class:"oo-items"},items, t?el("span",{class:"muted"},` · ordered ${t}`):null, (typeof parkAgeLevel==="function"&&parkAgeLevel(p)==="old")?el("span",{class:"park-age old"},` · from an earlier day`):null),
         facts,
         canWrite()?el("div",{class:"oo-acts"},
           el("button",{class:"btn btn-brass btn-sm",onclick:()=>resumeParked(p)},"Ring up"),
@@ -2513,8 +2542,8 @@ function drawParked(wrap){
     });
     wrap.append(grid);
   }
-  if(!rows.length)return;
-  drawParkedTickets(wrap, rows);
+  if(rows.length) drawParkedTickets(wrap, rows);
+  if(typeof drawDebtStrip==="function") drawDebtStrip(wrap);
 }
 
 /* Parked orders as tickets: every order shows what's in it, and staff tick each drink as it's made.
@@ -2522,7 +2551,8 @@ function drawParked(wrap){
 const PK_LOCAL={};            // id -> items, while a tick is being saved
 const PK_HIDE_KEY="buhat_parked_hidden";
 const PK_KEEP_KEY="buhat_keep_ticket";
-function isPaidTicket(p){ return /\[PAID [^\]]*\]/.test(String(p&&p.note||"")); }
+function isPaidTicket(p){ return /\[(PAID|TAB) [^\]]*\]/.test(String(p&&p.note||"")); }   // the sale is saved: only the ticket is left
+function isTabTicket(p){ return /\[TAB [^\]]*\]/.test(String(p&&p.note||"")); }      // saved on someone's tab, still being made
 function pkKeepDefault(){ try{ return localStorage.getItem(PK_KEEP_KEY)==="1"; }catch(_){ return false; } }
 /* "Still making it" box on the payment screen: the sale is saved as usual, and a Paid ticket stays on Sell until it's handed over */
 function pkKeepBox(){
@@ -2536,10 +2566,10 @@ function pkKeepBox(){
 async function pkSavePaidTicket(sale, items, keep){
   const label=keep.name||CART_NAME.trim()||("Paid "+new Date().toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}));
   await ins("parked_orders",{label, ...(State.v>=28&&keep.name?{customer_name:keep.name}:{}), items, discount:sale.discount||0, tip:sale.tip||0,
-    payment_method:sale.payment_method, note:`${pkCleanNote(CART_NOTE)} [PAID ${sale.id||""}] (Parked by ${State.currentUser.name})`.trim()});
+    payment_method:sale.payment_method, note:`${pkCleanNote(CART_NOTE)} [${sale.payment_status==="unpaid"?"TAB":"PAID"} ${sale.id||""}] (Parked by ${State.currentUser.name})`.trim()});
 }
 function pkMade(li){ return Math.max(0,Math.min(Number(li.qty)||1, Number(li.made)||0)); }
-function pkCleanNote(n){ return String(n||"").replace(/\s*\(Parked by [^)]*\)/g,"").replace(/\s*\[PAID [^\]]*\]/g,"").trim(); }
+function pkCleanNote(n){ return String(n||"").replace(/\s*\(Parked by [^)]*\)/g,"").replace(/\s*\[(PAID|TAB) [^\]]*\]/g,"").trim(); }
 function pkParkedBy(n){ const m=String(n||"").match(/\(Parked by ([^)]*)\)/g); return m?m[m.length-1].replace(/^\(Parked by |\)$/g,""):""; }
 function pkAge(iso){
   const min=Math.max(0,Math.floor((Date.now()-new Date(iso).getTime())/60000));
@@ -2558,15 +2588,19 @@ function drawParkedTickets(wrap, rows){
     el("span",{class:"muted"}, [nWait&&`${nWait} to pay`, nPaid&&`${nPaid} paid`, toMake?`${toMake} item${toMake>1?"s":""} still to make`:"everything is made", "oldest first"].filter(Boolean).join(" · ")),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{ try{ localStorage.setItem(PK_HIDE_KEY,hidden?"0":"1"); }catch(_){} wrap.innerHTML=""; drawParked(wrap); }}, hidden?"Show tickets":"Hide tickets")));
   if(hidden) return;
+  const nOld=typeof parkAgeLevel==="function"?rows.filter(p=>!isPaidTicket(p)&&parkAgeLevel(p)==="old").length:0;
+  if(nOld) wrap.append(el("div",{class:"park-warn"}, dIc("alert-triangle"),
+    el("span",{}, `${nOld} order${nOld>1?"s are":" is"} from an earlier day and still not paid. Complete ${nOld>1?"them":"it"}, put ${nOld>1?"them":"it"} on a tab, or remove ${nOld>1?"them":"it"}.`)));
   const grid=el("div",{class:"pk-grid"});
   rows.forEach((p,n)=>{
     const items=PK_LOCAL[p.id]||p.items||[];
     const total=items.reduce((t,li)=>t+(Number(li.qty)||1),0), made=items.reduce((t,li)=>t+pkMade(li),0);
     const allDone=total>0&&made>=total;
     const mins=p.created_at?(Date.now()-new Date(p.created_at).getTime())/60000:0;
-    const age=allDone?"":(mins>=30?" late":mins>=15?" waiting":"");
+    const old=!isPaidTicket(p)&&typeof parkAgeLevel==="function"&&parkAgeLevel(p)==="old";
+    const age=old?" late old":allDone?"":(mins>=30?" late":mins>=15?" waiting":"");
     const t=p.created_at?new Date(p.created_at).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}):"";
-    const by=pkParkedBy(p.note), note=pkCleanNote(p.note), paid=isPaidTicket(p);
+    const by=pkParkedBy(p.note), note=pkCleanNote(p.note), paid=isPaidTicket(p), onTab=isTabTicket(p);
     const lines=el("div",{class:"pk-lines"});
     items.forEach((li,idx)=>{
       const q=Number(li.qty)||1, m=pkMade(li), full=m>=q;
@@ -2581,8 +2615,8 @@ function drawParkedTickets(wrap, rows){
     });
     grid.append(el("div",{class:"card pk-ticket"+(allDone?" done":"")+(paid?" paid":"")+age},
       el("div",{class:"pk-top"}, el("span",{class:"pk-num mono"},`#${n+1}`), el("strong",{class:"pk-name"},p.label||"Order"),
-        paid?el("span",{class:"pk-paid"},dIc("check"),`Paid${p.payment_method?" · "+(p.payment_method==="Split"?"Cash + GCash":p.payment_method):""}`):el("span",{class:"pk-amt mono"},peso(parkedTotal(p)))),
-      el("div",{class:"pk-meta"}, dIc("clock"), el("span",{}, [t&&`${paid?"Paid":"Parked"} ${t}`, p.created_at&&pkAge(p.created_at), by&&`by ${by}`].filter(Boolean).join(" · "))),
+        onTab?el("span",{class:"pk-paid tab"},dIc("notebook"),"On tab"):paid?el("span",{class:"pk-paid"},dIc("check"),`Paid${p.payment_method?" · "+(p.payment_method==="Split"?"Cash + GCash":p.payment_method):""}`):el("span",{class:"pk-amt mono"},peso(parkedTotal(p)))),
+      el("div",{class:"pk-meta"}, dIc("clock"), el("span",{}, [t&&`${onTab?"On tab":paid?"Paid":"Parked"} ${t}`, p.created_at&&pkAge(p.created_at), old&&"from an earlier day", by&&`by ${by}`].filter(Boolean).join(" · "))),
       note?el("div",{class:"pk-note"}, dIc("notes"), el("span",{},note)):null,
       el("div",{class:"pk-tear"}),
       lines,
@@ -2592,6 +2626,7 @@ function drawParkedTickets(wrap, rows){
         el("button",{class:"btn btn-sm "+(allDone?"btn-brass":"btn-ghost"),onclick:()=>pkHandOver(p,allDone,wrap)},"Handed over")):null,
       canWrite()&&!paid?el("div",{class:"pk-acts"},
         el("button",{class:"btn btn-sm "+(allDone?"btn-brass":"btn-ghost"),onclick:()=>resumeParked(p)},"Complete and pay"),
+        typeof debtFromParked==="function"?el("button",{class:"btn btn-ghost btn-sm",title:"Paid later: stock goes down now",onclick:()=>debtFromParked(p)},"Put on tab"):null,
         el("button",{class:"btn btn-ghost btn-sm",onclick:()=>confirmDel(p.label||"this parked order",async()=>{await del("parked_orders",p.id);delete PK_LOCAL[p.id];await refresh("parked_orders");drawParked(wrap);})},"Remove")):null));
   });
   wrap.append(grid);
@@ -2599,7 +2634,7 @@ function drawParkedTickets(wrap, rows){
 async function pkHandOver(p, allDone, wrap){
   const finish=async()=>{ try{ await del("parked_orders",p.id); delete PK_LOCAL[p.id]; await refresh("parked_orders"); toast(`${p.label||"Order"} handed over`,"ok"); }catch(e){ toast(e.message,"bad"); } if(document.body.contains(wrap)){ wrap.innerHTML=""; drawParked(wrap); } };
   if(allDone) return finish();
-  openModal({title:"Not everything is ticked",body:el("p",{class:"muted",style:"margin-top:0"},`Some items on ${p.label||"this order"} aren't ticked as made. Hand it over anyway? It's already paid, so nothing changes in the sales.`),
+  openModal({title:"Not everything is ticked",body:el("p",{class:"muted",style:"margin-top:0"},`Some items on ${p.label||"this order"} aren't ticked as made. Hand it over anyway? It's already ${isTabTicket(p)?"on their tab":"paid"}, so nothing changes in the sales.`),
     footer:bk=>[el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Go back"), el("button",{class:"btn btn-primary",onclick:async()=>{ bk.remove(); await finish(); }},"Handed over")]});
 }
 async function pkTick(p, idx, wrap){
@@ -5053,7 +5088,7 @@ function moneyWaitingCard(after){
 /* ---------- daily GCash check ---------- */
 /* GCash that should come in or go out on one business day, from the sales, expenses and swaps logged */
 function gcashFlowForDay(day){
-  const sales=(State.data.sales||[]).filter(s=>isActiveSale(s) && saleDay(s)===day && gcashPart(s)>0 && (s.payment_status||"paid")!=="unpaid" && s.gcash_status!=="missing")
+  const sales=(State.data.sales||[]).filter(s=>isActiveSale(s) && (typeof debtPayDay==="function"?debtPayDay(s):saleDay(s))===day && gcashPart(s)>0 && (s.payment_status||"paid")!=="unpaid" && s.gcash_status!=="missing")
     .reduce((a,s)=>a+gcashPart(s),0);
   const exps=(State.data.expenses||[]).filter(e=>(e.status||"approved")!=="rejected" && (e.source||"")==="GCash" && expenseDay(e)===day)
     .reduce((a,e)=>a+Number(e.amount||0),0);
@@ -5831,7 +5866,7 @@ function drawCart(){
     c.append(el("button",{class:"btn btn-brass btn-block btn-pay",disabled:!keys.length,onclick:()=>askOrderName(openPayModal)}, giveFree?"Give free":"Pay"));
   }
   if(keys.length) c.append(el("div",{class:"kbar",style:"margin-top:8px"},
-    el("button",{class:"btn btn-ghost btn-sm",onclick:()=>askOrderName(()=>completeSale({unpaid:true}))},"Save unpaid"),
+    el("button",{class:"btn btn-ghost btn-sm",title:"Paid later: stock goes down now, the money isn't counted until it's paid",onclick:()=>typeof debtFromCart==="function"?debtFromCart():askOrderName(()=>completeSale({unpaid:true}))},"Tab"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:parkOrder},"Park"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{clearCart();drawCart();}},"Clear")));
   drawCartBar();
@@ -5972,7 +6007,7 @@ async function completeSale(opts={}){
     await Promise.all([refresh("sales"),refresh("ingredients")]);
     clearCart(); drawCart(); drawSalesTable(); { const pw=$("#parkedWrap"); if(pw&&opts.keepTicket) drawParked(pw); }
     if(ticketOk===false) toast("Sale saved, but the Paid ticket didn't save. Make the order from the receipt","bad"); else
-    toast(opts.unpaid?"Saved as unpaid":(opts.free?"Free drink given. Stock updated. The register did not change.":(opts.gcashPart!=null?`Sale complete · give ${peso(opts.tendered-opts.cashPart)} change · GCash ${peso(opts.gcashPart)} ${opts.gcashSeen?"received ✅":"to confirm"}`:opts.tendered!=null?`Sale complete · change ${peso(opts.tendered-total)}`:(CART_PAY_LAST==="GCash"&&State.v>=14?(opts.gcashSeen?"Sale complete · GCash received ✅":`Sale complete · GCash waiting for ${gcashConfirmerText()==="The owner"?"the owner":gcashConfirmerText()} to confirm`):"Sale complete"))),"ok");
+    toast(opts.unpaid?(opts.debt?`On ${row.customer_name||"the customer"}'s tab: ${peso(total)}`:"Saved as unpaid"):(opts.free?"Free drink given. Stock updated. The register did not change.":(opts.gcashPart!=null?`Sale complete · give ${peso(opts.tendered-opts.cashPart)} change · GCash ${peso(opts.gcashPart)} ${opts.gcashSeen?"received ✅":"to confirm"}`:opts.tendered!=null?`Sale complete · change ${peso(opts.tendered-total)}`:(CART_PAY_LAST==="GCash"&&State.v>=14?(opts.gcashSeen?"Sale complete · GCash received ✅":`Sale complete · GCash waiting for ${gcashConfirmerText()==="The owner"?"the owner":gcashConfirmerText()} to confirm`):"Sale complete"))),"ok");
   }catch(e){ toast(e.message||"Could not save the sale","bad"); }
 }
 
@@ -6045,6 +6080,8 @@ function askShortReason(shortBy, shiftId, name){
 }
 async function clockOut(id,name,checked){
   let sh=(State.data.shifts||[]).find(s=>s.id===id); if(!sh) return;
+  // last person out: every parked order gets a decision before the count
+  if(typeof parkedGate==="function" && !(State.data.shifts||[]).some(s=>!s.time_out && s.id!==id) && !(await parkedGate())) return;
   if(!checked && shiftQAsks() && nudgeCfg().preCount && (()=>{ const r=registerShift(); return !r||r.id===id; })()) return clockOutCheck(id,name);
   const reg=registerShift(), others=(State.data.shifts||[]).filter(s=>!s.time_out && s.id!==id);
   if(State.v>=24 && reg && reg.id!==id){
@@ -6160,11 +6197,11 @@ function drawSalesTable(){
     tb.append(el("tr",{style:cancelled?"opacity:.55":""},
       el("td",{class:"muted",style:"white-space:nowrap"}, new Date(s.sold_at||s.created_at).toLocaleString("en-PH",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})),
       el("td",{}, s.order_no?el("b",{style:"margin-right:6px"},"#"+s.order_no+(s.customer_name?" "+s.customer_name:"")):null, (s.items||[]).map(itemLabel).join(", "), cancelled?el("span",{class:"tag onetime",style:"margin-left:6px"},"Cancelled"):null),
-      el("td",{}, el("span",{class:"tag "+(isSplit(s)?"gcash":(s.payment_method||"").toLowerCase())},payLabel(s)), unpaid?el("span",{class:"tag fixed",style:"margin-left:5px"},"Unpaid"):null, gcashBadge(s)),
+      el("td",{}, el("span",{class:"tag "+(isSplit(s)?"gcash":(s.payment_method||"").toLowerCase())},payLabel(s)), unpaid?el("span",{class:"tag fixed",style:"margin-left:5px"},"Tab"):null, gcashBadge(s)),
       el("td",{class:"num"},peso(s.tip)), el("td",{class:"num"},peso(s.discount)),
       el("td",{class:"num",style:cancelled?"text-decoration:line-through":"font-weight:600"},peso(s.total)),
       el("td",{}, el("div",{class:"row-actions"},
-        (unpaid&&!cancelled)?el("button",{class:"iconbtn",title:"Mark paid",onclick:async()=>{try{await upd("sales",s.id,paidNowPatch(s));await refresh("sales");drawSalesTable();toast("Marked paid","ok");}catch(e){toast(e.message,"bad");}}},"💵"):null,
+        (unpaid&&!cancelled)?el("button",{class:"iconbtn",title:"Mark paid",onclick:async()=>{ if(typeof openSettleDebt==="function") return openSettleDebt(s); try{await upd("sales",s.id,paidNowPatch(s));await refresh("sales");drawSalesTable();toast("Marked paid","ok");}catch(e){toast(e.message,"bad");}}},"💵"):null,
         (isOwner()&&!cancelled&&s.gcash_status&&s.gcash_status!=="received")?el("button",{class:"iconbtn gc-ok",title:`GCash ${peso(gcashPart(s))} received`,onclick:()=>setGcashStatus(s,"received")},"✅"):null,
         (!cancelled&&State.v>=28)?el("button",{class:"iconbtn",title:"Print ticket",onclick:()=>printTicket(s,"customer")},"🖨"):null,
         (isOwner()&&!cancelled)?el("button",{class:"iconbtn",title:"Edit",onclick:()=>editSale(s)},"✎"):null,
@@ -6386,8 +6423,9 @@ function flagItems(){
   const gMiss=(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="missing");
   if(gMiss.length) add("bad",`${gMiss.length} GCash payment${gMiss.length>1?"s":""} NOT received`, gMiss.slice(0,3).map(s=>`${peso(gcashPart(s))} · ${s.staff_name||"POS"} · ${fmtDate(saleDay(s))}`).join(" · "),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{ RECON_DAY=saleDay(gMiss[0]); openSection("reconciliation"); }},"Review"));
-  const unpaid=(State.data.sales||[]).filter(s=>isActiveSale(s)&&(s.payment_status||"paid")==="unpaid");
-  if(unpaid.length) add("info",`${unpaid.length} unpaid sale(s)`, peso(unpaid.reduce((a,s)=>a+Number(s.total||0),0))+" still to collect");
+  if(typeof debtFlags==="function") debtFlags(add);
+  else { const unpaid=(State.data.sales||[]).filter(s=>isActiveSale(s)&&(s.payment_status||"paid")==="unpaid");
+    if(unpaid.length) add("info",`${unpaid.length} unpaid sale(s)`, peso(unpaid.reduce((a,s)=>a+Number(s.total||0),0))+" still to collect"); }
   moneyFlags(add);
   if(!State.acct.installed) add("info","Books not installed","Run migration 01 in Supabase to switch on the balance sheet.");
   else if(!State.acct.start_date) add("info","Books not switched on","Set the start date and opening balances.", el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("balancesheet")},"Set up"));
@@ -6588,6 +6626,7 @@ function renderBalanceSheet(root){
       box.append(el("div",{class:"snap-grid"},
         card("Money you can spend", onHand, "Register, GCash, bank, and cash sitting in the OPEX bag.", [["Cash register",cash,["1000"]],["GCash",gcash,["1010"]],["Bank",bank,["1020"]],...(withP?[["Old cash still with a partner",withP,["1030"]]]:[])],
           el("div",{},
+            (typeof debtTotal==="function"&&debtTotal()>0)?el("div",{class:"help",style:"margin-top:8px"},`People still owe ${peso(debtTotal())} on tabs. It isn't counted here until it's paid.`):null,
             opexBagTotals(opexPlan()).left>0?el("div",{class:"help",style:"margin-top:8px"},`${peso(opexBagTotals(opexPlan()).left)} of this cash is in the OPEX bag, not in the drawer. It is still the café's. Putting it in the bag was not an expense and not money taken home.`):null,
             State.v>=22&&asOf===todayISO()?el("div",{class:"match-note"}, el("span",{},"Doesn't match what you really have?"),
             el("span",{style:"display:flex;gap:6px;flex-wrap:wrap"}, el("button",{class:"btn btn-ghost btn-sm",onclick:()=>countMoneyModal({},()=>load())},"Count money"),
@@ -7490,12 +7529,12 @@ async function parkOrder(){
   Object.values(CART).forEach((c,i)=>{ if(items[i]&&Number(c.made)>0) items[i].made=Math.min(Number(c.made),items[i].qty); });
   const label=(CART_NAME.trim()||(prompt("Name this order (e.g. Table 2, Anna):","")||"Order").trim()||"Order");
   try{
-    await ins("parked_orders",{label, ...(State.v>=28&&CART_NAME.trim()?{customer_name:CART_NAME.trim()}:{}), items, discount:CART_DISC||0, tip:CART_TIP||0, payment_method:CART_PAY, note:`${CART_NOTE||""} (Parked by ${State.currentUser.name})`});
+    await ins("parked_orders",{label, ...(State.v>=28&&CART_NAME.trim()?{customer_name:CART_NAME.trim()}:{}), items, discount:CART_DISC||0, tip:CART_TIP||0, payment_method:CART_PAY, note:`${String(CART_NOTE||"").replace(/\s*\(Parked by [^)]*\)/g,"").trim()} (Parked by ${State.currentUser.name})`.trim()});
     await refresh("parked_orders"); clearCart(); drawCart(); const pw=$("#parkedWrap"); if(pw) drawParked(pw); toast("Order parked","ok");
   }catch(e){ toast(e.message,"bad"); }
 }
 function resumeParked(p){
-  if(isPaidTicket(p)) return toast("This order is already paid. Tap Handed over when it's out","bad");
+  if(isPaidTicket(p)) return toast(isTabTicket(p)?"This order is already on their tab. Tap Handed over when it's out":"This order is already paid. Tap Handed over when it's out","bad");
   CART={};
   (p.items||[]).forEach((li,idx)=>{
     const mi=State.data.menu.find(m=>m.id===li.menu_id)||State.data.menu.find(m=>m.name===li.name)||{id:li.menu_id,name:li.name,price:li.price};
@@ -8191,8 +8230,9 @@ async function handOverOwnerShift(when){
   try{ return await saveOwnerShift(b, out, null); }catch(e){ toast("Couldn't save the owner shift: "+e.message,"bad"); return null; }
 }
 /* Owner counts the drawer for an owner shift (closing alone, or later from Reconciliation). */
-function countOwnerShift(b){
+async function countOwnerShift(b){
   if(!isOwner()) return toast("Only the owner can count the owner shift","bad");
+  if(typeof parkedGate==="function" && !(State.data.shifts||[]).some(s=>!s.time_out) && !(await parkedGate())) return;
   const calc=expectedCashForShift(b);
   const cashIn=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ counted"});
   const out=el("div",{class:"count-result"});
@@ -8262,7 +8302,7 @@ function openingForShift(sh){
   const fl=(State.data.daily_floats||[]).find(f=>f.float_date===day);
   return fl ? {amount:Number(fl.amount??fl.amount_today??0), source:"Float for the day"} : {amount:0, source:"No float logged"};
 }
-const isCashSale = s => isActiveSale(s) && (s.payment_status||"paid")!=="unpaid" && ["cash","split"].includes((s.payment_method||"Cash").toLowerCase());
+const isCashSale = s => isActiveSale(s) && (s.payment_status||"paid")!=="unpaid" && ["cash","split"].includes((s.payment_method||"Cash").toLowerCase()) && !(typeof isOffDrawerPaid==="function" && isOffDrawerPaid(s));
 // paid from the OPEX bag: café cash, but not from the drawer, so it never changes a drawer count
 const isRegisterExpense = e => (e.status||"approved")!=="rejected" && ["business","cash"].includes((e.source||"Business").toLowerCase()) && !/paid from the OPEX bag/i.test(e.description||"");
 /* GCash cash-in / cash-out at the counter */
@@ -11093,7 +11133,7 @@ function checkNagLink(){
 window.addEventListener("hashchange", checkNagLink);
 window.addEventListener("load", ()=>setTimeout(()=>{ try{ checkNagLink(); }catch(_){} }, 1200));
 
-const SECTION_EMO = { apphome:"🏠", dashboard:"📊", quicklog:"🧾", pos:"☕", reconciliation:"🧮", salessummary:"🗓️", finance:"⚖️",
+const SECTION_EMO = { apphome:"🏠", dashboard:"📊", quicklog:"🧾", pos:"☕", debt:"📓", reconciliation:"🧮", salessummary:"🗓️", finance:"⚖️",
   opexplan:"👜", expenses:"📒", balancesheet:"🏦", books:"💼", gcashcheck:"📱", profit:"🤝", myweek:"📅", shifts:"⏱️",
   staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", invcheck:"📋", stockcount:"🔢", shopping:"🛒", analytics:"📈", bizhealth:"❤️", custfeedback:"⭐",
   account:"🙂", settings:"⚙️", phonereminders:"🔔", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
