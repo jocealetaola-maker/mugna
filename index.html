@@ -4709,18 +4709,20 @@ function closingHandoff({day, counted, shiftId, name}){
     const num=(v,ph)=>el("input",{class:"input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:ph||"₱0",value:v==null?"":v});
     const fl=num(Math.min(lastFloatAmount()||0, counted).toFixed(2));
     // tonight's OPEX bag: the daily set-aside minus what already went in today
-    const oPlan=opexPlan(), bagTarget=opexTargetFor(day,oPlan), bagBefore=opexDroppedFor(day,oPlan), bagDue=opexDueFor(day,oPlan);
+    const oPlan=opexPlan(), bagTarget=opexTargetFor(day,oPlan), bagBefore=opexDroppedFor(day,oPlan), bagDue=opexDueFor(day,oPlan), bagCarry=opexCarryInto(day,oPlan);
+    const showBag=bagTarget>0||bagCarry>0;
     const bagFits=r2m(Math.max(0, Math.min(bagDue, counted-(parseFloat(fl.value)||0))));
     const safe=num(), bag=num(bagDue>0?bagFits.toFixed(2):null), own=num(), bank=num();
     const bagBox=el("div",{class:"opex-due"});
-    const bagLine=()=>{ if(!(bagTarget>0)) return;
+    const bagLine=()=>{ if(!showBag) return;
       const put=r2m(bag.value), short=r2m(Math.max(0,bagDue-put)); bagBox.innerHTML="";
       bagBox.append(el("div",{class:"opex-due-head"}, el("span",{},"OPEX bag tonight"), el("b",{class:"mono"},peso(bagDue))),
-        el("div",{class:"muted",style:"font-size:13px"}, bagBefore>0
-          ? `${peso(bagTarget)} a day. ${peso(bagBefore)} already went in today, so ${peso(bagDue)} is left.`
-          : `${peso(bagTarget)} a day${opexDaily(oPlan).note?` (${opexDaily(oPlan).note})`:""}.`),
+        el("div",{class:"muted",style:"font-size:13px"},
+          [bagTarget>0?`${peso(bagTarget)} for today${!bagCarry&&!bagBefore&&opexDaily(oPlan).note?` (${opexDaily(oPlan).note})`:""}`:"No set-aside today",
+           bagCarry>0?` + ${peso(bagCarry)} carried over from earlier`:"",
+           bagBefore>0?`, minus ${peso(bagBefore)} already in today`:"", "."].join("")),
         bagDue<=0 ? el("span",{class:"result-tag match"},"Today's bag is done")
-        : short>0.004 ? el("span",{class:"result-tag short"},`Put in ${peso(put)}. ${peso(short)} short tonight.`)
+        : short>0.004 ? el("span",{class:"result-tag short"},`Put in ${peso(put)}. ${peso(short)} short tonight, carried to the next open day.`)
         : el("span",{class:"result-tag match"},`Put ${peso(put)} in the bag`)); };
     const ownerNames=[...new Set([...activePartners().map(p=>p.name).filter(Boolean), ...(isOwner()?[State.currentUser.name]:[])])];
     const who=ownerNames.length ? el("select",{class:"input"}, ...ownerNames.map(n=>el("option",{value:n},n))) : el("input",{class:"input",placeholder:"Who took it?"});
@@ -4747,8 +4749,8 @@ function closingHandoff({day, counted, shiftId, name}){
     openModal({title:"Close the drawer",body:el("div",{},
         el("p",{class:"muted",style:"margin-top:0"},`You counted ${peso(counted)}. Say what stays for tomorrow and where the rest goes. This keeps the café's money total true.`),
         field(`Leave in the drawer for tomorrow (${fmtDate(nextDay)})`, fl, "Saved as tomorrow's float."),
-        bagTarget>0?bagBox:null,
-        el("div",{class:"form-row"}, field("Put in the OPEX bag",bag,bagTarget>0?"Still the café's money. Not an expense.":""), field("Kept in the café safe",safe)),
+        showBag?bagBox:null,
+        el("div",{class:"form-row"}, field("Put in the OPEX bag",bag,showBag?"Still the café's money. Not an expense.":""), field("Kept in the café safe",safe)),
         el("div",{class:"form-row"}, field("Handed to an owner",own), field("Who",who)),
         cafeHasBank()?field("Deposited to the bank",bank):null,
         left, fillRest,
@@ -4782,7 +4784,7 @@ function closingHandoff({day, counted, shiftId, name}){
             }
             // 4. the closing itself
             entries.push({id:newLid(), kind:"closing", day, at:new Date().toISOString(), by:name, shift_id:shiftId, status:"done",
-              counted:r2m(counted), float:v.fl, safe:v.safe, bag:v.bag, ...(bagTarget>0?{bag_target:bagTarget, bag_due:bagDue, bag_short:r2m(Math.max(0,bagDue-v.bag))}:{}), owner:v.own, owner_name:v.own>0?String(who.value).trim():null, bank:v.bank});
+              counted:r2m(counted), float:v.fl, safe:v.safe, bag:v.bag, ...(showBag?{bag_target:bagTarget, bag_carry:bagCarry, bag_due:bagDue, bag_short:r2m(Math.max(0,bagDue-v.bag))}:{}), owner:v.own, owner_name:v.own>0?String(who.value).trim():null, bank:v.bank});
             const ok=await saveMoneyLog(l=>[...l, ...entries], base=>{
               if(!(v.bag>0)) return {};
               const p=opexPlan(); p.saved.push({id:newLid(), amount:v.bag, date:day, note:`From the drawer at closing (${name})`, shift_id:null, closing:true}); p.keep_in="OPEX bag";
@@ -8002,13 +8004,30 @@ function opexPlan(){ const p=cfg().opex_plan||{}; return {items:Array.isArray(p.
 /* Daily set-aside: a fixed amount that goes into the bag on each open day (Settings on the OPEX bag page) */
 const WEEKDAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 function opexDaily(plan){ const d=(plan||opexPlan()).daily||{}; const a=Number(d.amount)||0;
-  return {amount:a>0?Math.round(a*100)/100:0, days:Array.isArray(d.days)?d.days.map(Number):[1,2,3,4,5,6], note:d.note||""}; }
+  return {amount:a>0?Math.round(a*100)/100:0, days:Array.isArray(d.days)?d.days.map(Number):[1,2,3,4,5,6], note:d.note||"",
+          start:/^\d{4}-\d{2}-\d{2}$/.test(d.start||"")?d.start:null}; }
 const weekdayOf = day => new Date(day+"T12:00:00").getDay();
 // what should go in the bag for this business day (0 on a day the café doesn't set aside)
 function opexTargetFor(day, plan){ const d=opexDaily(plan); return d.amount>0 && d.days.includes(weekdayOf(day)) ? d.amount : 0; }
 // what already went in the bag for this business day (drops during a shift and at closing)
 function opexDroppedFor(day, plan){ return Math.round(((plan||opexPlan()).saved||[]).filter(s=>s.date===day).reduce((a,s)=>a+Number(s.amount||0),0)*100)/100; }
-function opexDueFor(day, plan){ return Math.max(0, Math.round((opexTargetFor(day,plan)-opexDroppedFor(day,plan))*100)/100); }
+/* Carry-over: what a day leaves unpaid (a short night, or an open day with no drop at all) goes onto the next day.
+   Counts from the day the set-aside started. A day with no set-aside (Sunday) adds nothing; extra put in pays the carry down. */
+function opexLedger(upto, plan){
+  plan=plan||opexPlan(); const d=opexDaily(plan), rows=[];
+  if(!(d.amount>0)) return rows;
+  const from=d.start&&d.start<=upto ? d.start : upto;
+  const r=n=>Math.round(n*100)/100;
+  let owed=0, x=new Date(from+"T12:00:00"), guard=0;
+  for(; localISO(x)<=upto && guard<400; x.setDate(x.getDate()+1), guard++){
+    const day=localISO(x), target=opexTargetFor(day,plan), inn=opexDroppedFor(day,plan), carryIn=r(owed), due=r(carryIn+target);
+    owed=Math.max(0, r(due-inn));
+    rows.push({day, target, carryIn, due, inn, left:owed});
+  }
+  return rows;
+}
+function opexCarryInto(day, plan){ const rows=opexLedger(day,plan); return rows.length?rows[rows.length-1].carryIn:0; }
+function opexDueFor(day, plan){ const rows=opexLedger(day,plan); return rows.length?rows[rows.length-1].left:0; }
 const isBagPaid = e => /paid from the OPEX bag/i.test((e&&e.description)||"");
 function opexBagTotals(plan){
   const inn=(plan.saved||[]).reduce((a,s)=>a+Number(s.amount||0),0);
@@ -8152,26 +8171,25 @@ function opexDailyCard(plan){
   }
   const today=ownerBizDay(new Date());
   const daysTxt=d.days.length===7?"every day":d.days.length===6&&!d.days.includes(0)?"Monday to Saturday":WEEKDAYS.filter((_,k)=>d.days.includes(k)).join(", ");
-  card.append(el("p",{class:"muted",style:"margin:0 0 10px"}, `${peso(d.amount)} a day, ${daysTxt}${d.note?` (${d.note})`:""}. It goes in at closing, from the drawer.`));
+  card.append(el("p",{class:"muted",style:"margin:0 0 10px"}, `${peso(d.amount)} a day, ${daysTxt}${d.note?` (${d.note})`:""}. It goes in at closing, from the drawer. A short night, or an open day that wasn't done, carries over to the next day.`));
   // this week, Monday to today (business days: the night shift after midnight still counts as the day before)
-  const t=new Date(today+"T12:00:00"), back=(t.getDay()+6)%7, rows=[];
-  for(let k=back;k>=0;k--){ const x=new Date(t); x.setDate(t.getDate()-k); const day=localISO(x);
-    const tgt=opexTargetFor(day,plan), inn=opexDroppedFor(day,plan);
-    if(tgt>0||inn>0) rows.push({day, tgt, inn, short:Math.max(0,Math.round((tgt-inn)*100)/100), isToday:day===today}); }
-  const tot=rows.reduce((a,r)=>({tgt:a.tgt+r.tgt, inn:a.inn+r.inn, short:a.short+(r.isToday?0:r.short)}),{tgt:0,inn:0,short:0});
-  const todayRow=rows.find(r=>r.isToday);
+  const t=new Date(today+"T12:00:00"), mon=new Date(t); mon.setDate(t.getDate()-(t.getDay()+6)%7);
+  const rows=opexLedger(today,plan).filter(r=>r.day>=localISO(mon) && (r.target>0||r.inn>0||r.carryIn>0));
+  const todayRow=rows.find(r=>r.day===today);
+  const tot=rows.reduce((a,r)=>({tgt:a.tgt+r.target, inn:a.inn+r.inn}),{tgt:0,inn:0});
+  const carried=todayRow?todayRow.carryIn:opexDueFor(today,plan);
   card.append(el("div",{class:"grid cols-3 kpis",style:"margin-bottom:10px"},
-    kpiCard("Tonight",todayRow?peso(todayRow.short):"—","",todayRow?(todayRow.short>0?`still to put in (${peso(todayRow.inn)} in so far)`:"done for today"):"no set-aside today"),
-    kpiCard("In the bag this week",peso(tot.inn),"in",`of ${peso(tot.tgt)} so far`),
-    kpiCard("Short this week",peso(tot.short),tot.short>0?"out":"",tot.short>0?"from days already closed":"every closed day was full")));
+    kpiCard("Tonight",todayRow?peso(todayRow.left):"—","",todayRow?(todayRow.left>0?`still to put in (${peso(todayRow.inn)} in so far)`:"done for today"):"no set-aside today"),
+    kpiCard("In the bag this week",peso(tot.inn),"in",`of ${peso(tot.tgt)} set aside so far`),
+    kpiCard("Carried over",peso(carried),carried>0?"out":"",carried>0?"short from earlier days, added to tonight":"nothing short from earlier days")));
   if(rows.length){
     const tb=el("tbody");
-    rows.forEach(r=>tb.append(el("tr",{},
-      el("td",{style:"white-space:nowrap"}, new Date(r.day+"T12:00:00").toLocaleDateString("en-PH",{weekday:"short",month:"short",day:"numeric"}), r.isToday?el("span",{class:"tag onetime",style:"margin-left:6px"},"today"):null),
-      el("td",{class:"num"},peso(r.tgt)), el("td",{class:"num"},peso(r.inn)),
-      el("td",{class:"num"+(r.short>0&&!r.isToday?" short":"")}, r.short>0?(r.isToday?`${peso(r.short)} to go`:peso(r.short)):"—"))));
+    rows.forEach(r=>{ const isToday=r.day===today; tb.append(el("tr",{},
+      el("td",{style:"white-space:nowrap"}, new Date(r.day+"T12:00:00").toLocaleDateString("en-PH",{weekday:"short",month:"short",day:"numeric"}), isToday?el("span",{class:"tag onetime",style:"margin-left:6px"},"today"):null),
+      el("td",{class:"num"},peso(r.target)), el("td",{class:"num muted"},r.carryIn>0?peso(r.carryIn):"—"), el("td",{class:"num"},peso(r.inn)),
+      el("td",{class:"num"+(r.left>0&&!isToday?" short":"")}, r.left>0?(isToday?`${peso(r.left)} to go`:peso(r.left)):"—"))); });
     card.append(el("div",{class:"tbl-wrap"}, el("table",{class:"opex-week"},
-      el("thead",{},el("tr",{},el("th",{},"Day"),el("th",{class:"num"},"Set aside"),el("th",{class:"num"},"Put in"),el("th",{class:"num"},"Short"))), tb)));
+      el("thead",{},el("tr",{},el("th",{},"Day"),el("th",{class:"num"},"Set aside"),el("th",{class:"num"},"Carried in"),el("th",{class:"num"},"Put in"),el("th",{class:"num"},"Short, carried on"))), tb)));
   }
   return card;
 }
@@ -8194,7 +8212,10 @@ function editOpexDaily(){
         if(a>0&&!days.length) return toast("Tick at least one day","bad");
         ev.target.disabled=true;
         await reloadSettingsRow();
-        const p=opexPlan(); p.daily={amount:Math.round(a*100)/100, days, note:note.value.trim().slice(0,120)};
+        const p=opexPlan(), was=opexDaily(p);
+        // carry-over counts from the day the set-aside started; turning it back on starts fresh
+        const start=a>0 ? (was.amount>0&&was.start ? was.start : ownerBizDay(new Date())) : null;
+        p.daily={amount:Math.round(a*100)/100, days, note:note.value.trim().slice(0,120), ...(start?{start}:{})};
         if(await saveOpexPlan(p)){ bk.remove(); go("opexplan"); toast(a>0?`${peso(a)} a day saved`:"Daily set-aside turned off","ok"); }
         else ev.target.disabled=false;
       }},"Save")]});
@@ -8241,9 +8262,9 @@ function dropIntoOpexBag(){
   const date=el("input",{class:"input",type:"date",value:sh?shiftDay(sh):todayISO()});
   const note=el("input",{class:"input",placeholder:"Optional, e.g. this week's rent"});
   const dueNote=el("div",{class:"help"});
-  const syncDue=()=>{ const dd=date.value||todayISO(), due=opexDueFor(dd), tgt=opexTargetFor(dd);
-    dueNote.textContent = tgt>0 ? (due>0?`Set-aside for ${fmtDate(dd)}: ${peso(due)} still to go in (of ${peso(tgt)}).`:`The set-aside for ${fmtDate(dd)} is already in. This is extra.`) : "";
-    if(tgt>0 && due>0 && !amt.dataset.touched) amt.value=due.toFixed(2); };
+  const syncDue=()=>{ const dd=date.value||todayISO(), due=opexDueFor(dd), tgt=opexTargetFor(dd), car=opexCarryInto(dd);
+    dueNote.textContent = (tgt>0||car>0) ? (due>0?`Set-aside for ${fmtDate(dd)}: ${peso(due)} still to go in${car>0?` (incl. ${peso(car)} carried over)`:""}.`:`The set-aside for ${fmtDate(dd)} is already in. This is extra.`) : "";
+    if(due>0 && !amt.dataset.touched) amt.value=due.toFixed(2); };
   amt.addEventListener("input",()=>{ amt.dataset.touched="1"; }); date.addEventListener("change",syncDue); syncDue();
   openModal({title:"Drop cash into the OPEX bag",body:el("div",{},
       el("p",{class:"muted",style:"margin-top:0"}, sh
