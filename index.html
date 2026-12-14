@@ -522,6 +522,24 @@ textarea.input{min-height:64px; resize:vertical}
 .flag.info{border-left-color:#1d6fb8}
 .flag-title{font-weight:600;font-size:14px}
 .flag-detail{font-size:12.5px;color:var(--bean);margin:2px 0 6px}
+.rf-btn{display:inline-flex;align-items:center;gap:8px;background:var(--paper);border:1px solid var(--line);color:var(--bean)}
+.rf-btn .rf-ico{display:inline-flex}
+.rf-btn.rf-on{background:#fff4e5;border-color:var(--warn);color:var(--ink);font-weight:700}
+.rf-btn.rf-on.rf-bad{background:var(--clay-soft);border-color:var(--clay);animation:rfPulse 2.4s ease-in-out infinite}
+.rf-btn.rf-on .rf-ico{color:var(--warn)} .rf-btn.rf-bad .rf-ico{color:var(--clay)}
+.rf-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--warn);color:#fff;font-size:13px;font-weight:800;line-height:1}
+.rf-bad .rf-count{background:var(--clay)}
+@keyframes rfPulse{0%,100%{box-shadow:0 0 0 0 rgba(194,70,27,.0)}50%{box-shadow:0 0 0 6px rgba(194,70,27,.18)}}
+@media (prefers-reduced-motion:reduce){.rf-btn.rf-on.rf-bad{animation:none}}
+.fun-hero.h-flags{background:linear-gradient(135deg,#e0a03a,#b86a12)}
+.fun-hero.h-flags.rf-bad{background:linear-gradient(135deg,#d2563a,#9e2f16)}
+.fun-hero.h-flags.rf-calm-hero{background:linear-gradient(135deg,#9aa39a,#6f786f)}
+.fun-hero.h-flags .rf-count{position:absolute;left:16px;top:14px;background:#fff;color:#9e2f16;min-width:30px;height:30px;border-radius:15px;font-size:16px}
+.fun-hero.h-flags:not(.rf-bad) .rf-count{color:#b86a12}
+.fun-hero.h-flags.rf-calm-hero .rf-count{display:none}
+.fun-hero.h-flags:not(.rf-calm-hero) .fh-t{margin-top:30px}
+.rf-calm{padding:14px;border-radius:var(--radius-sm);background:var(--paper);color:var(--bean);font-weight:600}
+.rf-modal .modal{max-width:560px}
 @media(max-width:1100px){.dash-layout{grid-template-columns:1fr}.flags-panel{position:static;order:-1}}
 .section-head.filters{flex-wrap:wrap;gap:10px}
 
@@ -696,6 +714,7 @@ body{background:var(--paper)}
   .reminder .btn{width:100%}
   .pos-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .pos-actions .btn-med{padding:10px 6px;font-size:14px;min-height:48px}
+  .pos-actions .rf-btn{grid-column:1/-1;justify-content:center}
   .pos-actions-gap,.pos-actions [title="Customer-facing menu"]{display:none}
   .pos-actions>.muted{grid-column:1/-1;order:-1}
   .pos-cat-bar{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
@@ -3159,7 +3178,7 @@ function settingsReminders(){
       el("label",{class:"check-row"},eOn,el("span",{},"Ask “is everything logged?” while staff are clocked in")),
       field("How often",eMin),
       el("label",{class:"check-row"},cOn,el("span",{},"Ask before the clock-out count")),
-      field("Alert me when cash or GCash is off by at least (₱)",gapIn,"Shows as a red flag on the dashboard, and goes to your alert link if you set one."),
+      field("Alert me when cash or GCash is off by at least (₱)",gapIn,"Shows under Red flags (the button on the POS and Home), and goes to your alert link if you set one."),
       el("label",{class:"check",style:"margin-top:8px"}, bankIn, " This café has a bank account (off hides every bank choice)")),
     el("div",{class:"color-group"},
       el("h4",{},"🔔 Clock alarm"),
@@ -4856,7 +4875,7 @@ function moneyFlags(add){
     `GCash ${x.diff<0?"short":"over"} ${peso(Math.abs(x.diff))} on ${fmtDate(x.day)}`, `The app showed ${peso(x.balance)}; the logs said ${peso(x.expected)} · checked by ${x.by||"staff"}`,
     el("div",{class:"kbar"},
       isOwner()?el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("gcashcheck")},"GCash check"):null,
-      el("button",{class:"btn btn-ghost btn-sm",onclick:async()=>{ await saveMoneyLog(l=>l.map(y=>y.id===x.id?{...y,ack:true}:y)); go("dashboard"); }},"Dismiss"))));
+      el("button",{class:"btn btn-ghost btn-sm",onclick:async()=>{ await saveMoneyLog(l=>l.map(y=>y.id===x.id?{...y,ack:true}:y)); flagsChanged(); },"data-keep":"1"},"Dismiss"))));
   const today=todayISO(), y=localISO(new Date(Date.now()-864e5));
   const closedYesterday=moneyLog().some(x=>x.kind==="closing" && x.day===y);
   const workedYesterday=(State.data.shifts||[]).some(s=>shiftDay(s)===y && s.time_out);
@@ -5264,6 +5283,7 @@ function renderPOS(root){
   const openShifts=(State.data.shifts||[]).filter(s=>!s.time_out);
   const mine=myOpenShift();
   root.append(el("div",{class:"pos-actions"},
+    isOwner()?redFlagsButton():null,
     el("button",{class:"btn btn-ghost btn-med",onclick:openFloatModal},"💵 Float"),
     el("button",{class:"btn btn-ghost btn-med",onclick:moneyOutModal},"➖ Money out"),
     State.has09?el("button",{class:"btn btn-ghost btn-med",onclick:openSwapModal},"🔁 GCash In/Out"):null,
@@ -5318,6 +5338,7 @@ function renderPOS(root){
   root.append(el("p",{class:"help",style:"margin:-6px 0 10px"},"My shift follows whoever is clocked in, including after midnight, even before they clock out. Today and Yesterday are the calendar date of the sale, whether or not it falls inside a shift."));
   root.append(el("div",{class:"tbl-wrap",id:"salesTblWrap"}));
   drawSalesTable();
+  if(isOwner()) loadFlagAlerts().then(updateFlagBadges);
 }
 
 function addToCart(it){
@@ -5863,7 +5884,7 @@ function renderDashboard(root){
   const m=ingMap(); const cogs=wkSales.reduce((a,s)=>a+(s.items||[]).reduce((b,li)=>b+cogsOfSaleLine(li,m)*(Number(li.qty)||1),0),0);
   const margin = salesTot>0 ? (salesTot-cogs)/salesTot*100 : 0;
 
-  const layout=el("div",{class:"dash-layout"}), main=el("div",{class:"dash-main"}), side=el("aside",{class:"flags-panel"});
+  const main=el("div",{class:"dash-main"});   // red flags moved to the Red flags button (POS + Home)
   main.append(el("div",{class:"grid cols-2 kpis"},
     kpiCard("Sales this week",peso(salesTot),"in",`Since Sunday · ${vs}`),
     kpiCard("Expenses this week",peso(expTot),"out",`Since Sunday · ${wkExp.length} approved`),
@@ -5875,9 +5896,7 @@ function renderDashboard(root){
   bestCard.append(el("div",{class:"section-head",style:"margin:0 0 6px"}, el("h3",{},"Best-selling drinks (cups)"), tog),
                   el("div",{style:"position:relative;height:260px"}, el("canvas",{id:"dashBest"})));
   main.append(bestCard, chartCard("Sales vs expenses this week","dashWeek"));
-  layout.append(main, side); root.append(layout);
-
-  drawFlags(side);
+  root.append(main);
   setTimeout(()=>{
     const src = DASH_BEST==="week" ? wkSales : (State.data.sales||[]).filter(s=>isActiveSale(s)&&(now-new Date(s.sold_at||s.created_at))<=30*864e5);
     const arr=Object.entries(cupsSold(src)).sort((a,b)=>b[1]-a[1]).slice(0,8);
@@ -5906,17 +5925,23 @@ function lowStockList(){
   });
   return out;
 }
-function drawFlags(side){
-  side.innerHTML=""; side.append(el("h3",{},"Red flags"));
-  const list=el("div",{class:"flags"}); side.append(list);
-  const add=(level,title,detail,action)=>list.append(el("div",{class:"flag "+level}, el("div",{class:"flag-title"},title), detail?el("div",{class:"flag-detail"},detail):null, action||null));
-
+/* ---------- Red flags (owner): one list, shown behind the Red flags button on the POS and Home ---------- */
+let FLAG_ALERTS=null, FLAG_ALERTS_AT=0;
+function loadFlagAlerts(force){
+  const tok=ownerTok();
+  if(!(State.acct.installed && tok)){ FLAG_ALERTS=[]; return Promise.resolve(FLAG_ALERTS); }
+  if(!force && FLAG_ALERTS && Date.now()-FLAG_ALERTS_AT<60000) return Promise.resolve(FLAG_ALERTS);
+  return rpc("rpc_alerts",{p_token:tok}).then(a=>{ FLAG_ALERTS=a||[]; FLAG_ALERTS_AT=Date.now(); return FLAG_ALERTS; }).catch(()=>FLAG_ALERTS||[]);
+}
+function flagItems(){
+  const out=[];
+  const add=(level,title,detail,action)=>out.push({level,title,detail,action});
   lowStockList().forEach(({i,why})=>add("warn",`Low stock: ${i.name}`,why, el("button",{class:"btn btn-ghost btn-sm",onclick:()=>restock(i)},"Restock")));
   if(new Date().getDay()===0){
     const per=[...(State.data.pay_periods||[])].sort((a,b)=>(b.end_date||"").localeCompare(a.end_date||""))[0];
     const paid=new Set((State.data.payroll_runs||[]).filter(r=>per&&(r.period_id===per.id||r.pay_period_id===per.id)&&r.status==="paid").map(r=>r.employee_id||r.staff_id));
     const due=(State.data.staff_roster||[]).filter(s=>!paid.has(s.id));
-    add("bad","Salary day", due.length?`${due.length} staff not yet paid${per?` for ${per.period_name}`:""}: ${due.map(s=>s.name).join(", ")}`:"Everyone is paid for the latest period.",
+    if(due.length) add("bad","Salary day", `${due.length} staff not yet paid${per?` for ${per.period_name}`:""}: ${due.map(s=>s.name).join(", ")}`,
       el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("payroll")},"Open payroll"));
   }
   const pend=(State.data.expenses||[]).filter(e=>(e.status||"")==="pending");
@@ -5932,15 +5957,59 @@ function drawFlags(side){
   moneyFlags(add);
   if(!State.acct.installed) add("info","Books not installed","Run migration 01 in Supabase to switch on the balance sheet.");
   else if(!State.acct.start_date) add("info","Books not switched on","Set the start date and opening balances.", el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("balancesheet")},"Set up"));
-
   const tok=ownerTok();
-  if(State.acct.installed && tok){
-    rpc("rpc_alerts",{p_token:tok}).then(alerts=>{
-      (alerts||[]).slice(0,8).forEach(a=>add(a.kind==="shift_short"?"bad":"warn", a.message, new Date(a.created_at).toLocaleString("en-PH",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}),
-        el("button",{class:"btn btn-ghost btn-sm",onclick:async()=>{try{await rpc("rpc_ack_alert",{p_token:tok,p_id:a.id}); go("dashboard");}catch(e){toast(e.message,"bad");}}},"Dismiss")));
-      if(!list.children.length) list.append(el("div",{class:"muted"},"Nothing needs attention."));
-    }).catch(()=>{});
-  } else if(!list.children.length) list.append(el("div",{class:"muted"},"Nothing needs attention."));
+  (FLAG_ALERTS||[]).slice(0,8).forEach(a=>add(a.kind==="shift_short"?"bad":"warn", a.message, new Date(a.created_at).toLocaleString("en-PH",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}),
+    el("button",{class:"btn btn-ghost btn-sm","data-keep":"1",onclick:async()=>{ try{ await rpc("rpc_ack_alert",{p_token:tok,p_id:a.id}); await loadFlagAlerts(true); flagsChanged(); }catch(e){ toast(e.message,"bad"); } }},"Dismiss")));
+  return out;
+}
+function flagSummary(){
+  if(!isOwner()) return {n:0,bad:false};
+  const items=flagItems();
+  return {n:items.length, bad:items.some(f=>f.level==="bad")};
+}
+function drawFlagList(list){
+  list.innerHTML="";
+  const items=flagItems();
+  if(!items.length){ list.append(el("div",{class:"rf-calm"},"✓ Nothing needs a look right now.")); return; }
+  items.forEach(f=>list.append(el("div",{class:"flag "+f.level}, el("div",{class:"flag-title"},f.title), f.detail?el("div",{class:"flag-detail"},f.detail):null, f.action||null)));
+}
+function openRedFlags(){
+  if(!isOwner()) return;
+  const list=el("div",{class:"flags rf-list"});
+  // any button that leaves this list (Review, Restock, Open payroll…) closes it first; Dismiss stays
+  list.addEventListener("click",e=>{ const b=e.target.closest("button"); if(b && !b.dataset.keep) setTimeout(()=>bk&&bk.remove(),0); });
+  const bk=openModal({title:"🚩 Red flags", body:el("div",{}, el("p",{class:"help",style:"margin-top:0"},"Things to check today. Only you see this, not staff."), list),
+    footer:b=>[el("button",{class:"btn btn-ghost",onclick:()=>b.remove()},"Close")]});
+  bk.classList.add("rf-modal");
+  drawFlagList(list);
+  loadFlagAlerts(true).then(()=>{ if(list.isConnected){ drawFlagList(list); updateFlagBadges(); } });
+}
+function flagsChanged(){
+  const list=$(".rf-modal .rf-list"); if(list) drawFlagList(list);
+  updateFlagBadges();
+}
+function flagBtnFill(btn){
+  const {n,bad}=flagSummary();
+  btn.classList.toggle("rf-on", n>0); btn.classList.toggle("rf-bad", bad);
+  btn.innerHTML="";
+  btn.append(el("span",{class:"rf-ico","aria-hidden":"true"},"🚩"), el("span",{class:"rf-l"}, n?"Red flags":"No red flags"));
+  if(n) btn.append(el("span",{class:"rf-count"},String(n)));
+  btn.title = n ? `${n} thing${n===1?"":"s"} need a look` : "Nothing needs a look";
+}
+function redFlagsButton(){
+  const b=el("button",{class:"btn btn-med rf-btn",type:"button",onclick:openRedFlags});
+  flagBtnFill(b); return b;
+}
+function flagHeroFill(t){
+  const {n,bad}=flagSummary();
+  t.classList.toggle("rf-calm-hero", !n); t.classList.toggle("rf-bad", bad);
+  $(".fh-s",t).textContent = n ? `${n} thing${n===1?"":"s"} need${n===1?"s":""} a look` : "Nothing needs a look";
+  const c=$(".rf-count",t); if(c) c.remove();
+  if(n) t.append(el("span",{class:"rf-count"},String(n)));
+}
+function updateFlagBadges(){
+  $$(".rf-btn").forEach(flagBtnFill);
+  $$(".fun-hero.h-flags").forEach(flagHeroFill);
 }
 
 /* ============================================================
@@ -10365,6 +10434,7 @@ function renderAppHome(root){
   let hi=0;
   if(canSee(sectById("pos"))) hero.append(heroTile("h-sell","☕","Sell","Open the till and ring up orders",()=>openSection("pos"),hi++));
   hero.append(heroTile("h-kiosk","🧋","Customer menu","Hand the tablet over so customers can order",()=>openCustomerKiosk(),hi++));
+  if(isOwner()){ const t=heroTile("h-flags","🚩","Red flags","",()=>openRedFlags(),hi++); flagHeroFill(t); hero.append(t); loadFlagAlerts().then(updateFlagBadges); }
   if(isOwner() && sectById("quicklog")) hero.append(heroTile("h-log","🧾","Log expense","Snap a receipt, done in seconds",()=>openSection("quicklog"),hi++));
   if(canSee(sectById("shopping")) && typeof slHomeCount==="function"){ const n=slHomeCount();
     hero.append(heroTile("h-shop","🛒","Shopping list", n==null?"What to buy this week":n?`${n} thing${n===1?"":"s"} to buy this week`:"Nothing to buy this week",()=>openSection("shopping"),hi++)); }

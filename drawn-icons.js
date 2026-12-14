@@ -7,6 +7,8 @@
   P["motorbike"]='<path d="M2 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /><path d="M16 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" /><path d="M7.5 14h5l4 -4h-10.5m1.5 4l4 -4" /><path d="M13 6h2l1.5 3l2 4" />';
   P["map-pin"]='<path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0" />';
   MAP["🛵"]="motorbike"; MAP["🏍"]="motorbike"; MAP["📍"]="map-pin";
+  P["flag"]='<path d="M5 5a5 5 0 0 1 7 0a5 5 0 0 0 7 0v9a5 5 0 0 1 -7 0a5 5 0 0 0 -7 0v-9" /><path d="M5 21v-7" />';
+  MAP["🚩"]="flag";
   var NS = "http://www.w3.org/2000/svg";
   function defs(){
     if (document.getElementById("di-defs")) return;
