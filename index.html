@@ -1255,6 +1255,7 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 <div class="toasts" id="toasts"></div>
 
 <script src="stock-count.js"></script>
+<script src="shopping-list.js"></script>
 <script>
 /* ============================================================
    CONFIG
@@ -1485,6 +1486,7 @@ const SECTIONS = [
   {id:"addons",        label:"Add-ons",            render:renderAddons},
   {id:"inventory",     label:"Inventory",          render:renderInventory, staff:true},
   {id:"stockcount",    label:"Stock count",        render:(r,s)=>typeof renderStockCount==="function"?renderStockCount(r,s):r.append(el("div",{class:"card"},"Stock count needs the internet to load. Reload when you're back online.")), staff:true},
+  {id:"shopping",      label:"Shopping list",      render:(r,s)=>typeof renderShoppingList==="function"?renderShoppingList(r,s):r.append(el("div",{class:"card"},"The shopping list needs the internet to load. Reload when you're back online.")), staff:true},
   {id:"analytics",     label:"Product Analytics",  render:renderAnalytics},
   {id:"bizhealth",     label:"Business Health",    render:renderBusinessHealth},
   {id:"custfeedback",  label:"Customer feedback",  render:renderCustomerFeedback},
@@ -1503,7 +1505,7 @@ const GROUPS = [
   {id:"sales", short:"Sales",    name:"Sales",              icon:"receipt", items:["pos","reconciliation"]},
   {id:"money", short:"Money",   name:"Money",              icon:"coin",    items:["expenses","opexplan","balancesheet","gcashcheck","books","profit"]},
   {id:"team", short:"Team",    name:"Team",               icon:"people",  items:["myweek","shifts","staffroster","payroll","camera"]},
-  {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["menu","addons","inventory","stockcount"]},
+  {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["menu","addons","inventory","stockcount","shopping"]},
   {id:"reports", short:"Reports",  name:"Reports",            icon:"chart",   items:["salessummary","finance","analytics","bizhealth","custfeedback"]},
   {id:"account", short:"Account",  name:"My Account",         icon:"user",    items:["account"], bottom:true},
   {id:"settings", short:"Settings", name:"Settings",           icon:"gear",    items:["settings","documents"], bottom:true},
@@ -10330,7 +10332,7 @@ async function renderCustomerFeedback(root){
 
 const SECTION_EMO = { apphome:"🏠", dashboard:"📊", quicklog:"🧾", pos:"☕", reconciliation:"🧮", salessummary:"🗓️", finance:"⚖️",
   opexplan:"👜", expenses:"📒", balancesheet:"🏦", books:"💼", gcashcheck:"📱", profit:"🤝", myweek:"📅", shifts:"⏱️",
-  staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", stockcount:"🔢", analytics:"📈", bizhealth:"❤️", custfeedback:"⭐",
+  staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", stockcount:"🔢", shopping:"🛒", analytics:"📈", bizhealth:"❤️", custfeedback:"⭐",
   account:"🙂", settings:"⚙️", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
 
 function funGreeting(){
@@ -10364,6 +10366,8 @@ function renderAppHome(root){
   if(canSee(sectById("pos"))) hero.append(heroTile("h-sell","☕","Sell","Open the till and ring up orders",()=>openSection("pos"),hi++));
   hero.append(heroTile("h-kiosk","🧋","Customer menu","Hand the tablet over so customers can order",()=>openCustomerKiosk(),hi++));
   if(isOwner() && sectById("quicklog")) hero.append(heroTile("h-log","🧾","Log expense","Snap a receipt, done in seconds",()=>openSection("quicklog"),hi++));
+  if(canSee(sectById("shopping")) && typeof slHomeCount==="function"){ const n=slHomeCount();
+    hero.append(heroTile("h-shop","🛒","Shopping list", n==null?"What to buy this week":n?`${n} thing${n===1?"":"s"} to buy this week`:"Nothing to buy this week",()=>openSection("shopping"),hi++)); }
   wrap.append(hero);
 
   // every main tab as an app icon
