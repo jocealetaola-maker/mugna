@@ -1251,6 +1251,19 @@ html.glass .modal-foot{background:rgba(252,249,245,.9)}
 .sq-chips{display:flex;flex-wrap:wrap;gap:6px} .sq-chip{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:rgba(234,177,82,.18);color:#7a5418}
 .sq-chip.neg{background:rgba(176,84,60,.14);color:var(--clay)} .sq-chip.more{background:rgba(120,92,70,.1);color:var(--bean)}
 @media(max-width:640px){ .sq-a{width:100%} .sq-a .btn{flex:1} }
+/* customer menu as a list: one long card per drink (Dec 2026) */
+.k2-grid{grid-template-columns:1fr;gap:10px}
+.k2-item{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n f" "alt f" "d f";column-gap:22px;row-gap:0;align-items:center;align-content:center;
+  padding:16px 20px 16px 26px;box-shadow:inset 6px 0 0 var(--cat),0 1px 0 rgba(36,26,21,.05),0 10px 22px -18px rgba(36,26,21,.35)}
+.k2-item .ki-n{grid-area:n} .k2-item .ki-alt{grid-area:alt;margin-top:2px} .k2-item .ki-d{grid-area:d;max-width:62ch;margin-top:5px}
+.k2-item .ki-f{grid-area:f;flex-direction:row;align-items:center;gap:16px;margin:0}
+.k2-item .ki-q{top:-8px;right:auto;left:14px}
+html.glass .k2-item{background:rgba(255,255,255,.78)}
+html.glass .kiosk-overlay.k2{background:linear-gradient(160deg,#f8f2ea,#f1e7da)}
+@media (max-width:640px){
+  .k2-item{grid-template-areas:"n n" "alt alt" "d d" "f f";padding:14px 16px 14px 22px}
+  .k2-item .ki-f{flex-direction:row;justify-content:space-between;align-items:center;margin-top:6px}
+}
 /* ============ Home dashboard (Dec 2026) ============ */
 .dh-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:30px}
 .dh-tile{position:relative;border-radius:24px;padding:18px;min-height:150px;display:flex;flex-direction:column;gap:6px;overflow:hidden;
@@ -10830,7 +10843,7 @@ function openCustomerKiosk(){
           q?el("span",{class:"ki-q","aria-label":`${q} in your order`},`×${q}`):null,
           el("span",{class:"ki-n"}, nm.name),
           nm.alt?el("span",{class:"ki-alt"}, nm.alt):null,
-          d?el("span",{class:"ki-d"}, d):el("span",{class:"ki-d"}," "),
+          d?el("span",{class:"ki-d"}, d):null,
           el("span",{class:"ki-f"}, el("span",{class:"ki-p"}, peso(it.price)), el("span",{class:"ki-add"},"+ Add"))));
       });
       scroll.append(grid);
