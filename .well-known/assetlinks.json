@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "co.buhat.cafepos",
+    "sha256_cert_fingerprints": ["96:44:00:3A:B0:DF:DA:45:20:05:99:0B:1C:86:8D:F1:2B:01:72:E0:B4:2E:2D:41:FE:83:10:D7:60:AF:48:12"]
+  }
+}]
