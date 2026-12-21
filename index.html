@@ -761,6 +761,12 @@ body{background:var(--paper)}
 .swap-kind{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border-radius:12px;white-space:normal;height:auto}
 .swap-kind span{font-size:12px;font-weight:400;opacity:.8}
 .swap-sum{margin:12px 0;padding:12px 14px;background:var(--paper);border-radius:var(--radius-sm);display:flex;flex-direction:column;gap:6px}
+.nag-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line-soft)}
+.nag-ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:rgba(201,138,43,.14);color:#8a5b12}
+.nag-ic svg{width:20px;height:20px}.nag-ic.big{width:52px;height:52px;margin:0 auto 8px}.nag-ic.big svg{width:28px;height:28px}
+.nag-body{white-space:pre-line;font-size:14.5px;line-height:1.45;margin-top:2px}
+.nag-open{text-align:center}.nag-open .nag-body{text-align:left;display:inline-block;font-size:16px}
+.big-done{min-width:160px;font-size:17px;padding:12px 22px}
 .swap-step{display:grid;grid-template-columns:24px 1fr auto;align-items:center;gap:8px;font-size:14.5px}
 .swap-step strong{font-size:18px}
 .swap-n{width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-size:12px;font-weight:700}
@@ -1710,6 +1716,7 @@ const SECTIONS = [
   {id:"custfeedback",  label:"Customer feedback",  render:renderCustomerFeedback},
   {id:"account",       label:"My Account",         render:renderAccount, staff:true},
   {id:"settings",      label:"Settings",           render:renderSettings},
+  {id:"phonereminders",label:"Phone reminders",    render:renderPhoneReminders},
   {id:"documents",     label:"Files & Contracts",  render:renderDocuments},
   {id:"help",          label:"How-to Guide",       render:renderHelp, staff:true},
   {id:"notebook",      label:"Notebook / SOPs",    render:renderNotebook, staff:true},
@@ -1726,7 +1733,7 @@ const GROUPS = [
   {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["invcheck","menu","addons","inventory","stockcount","shopping"]},
   {id:"reports", short:"Reports",  name:"Reports",            icon:"chart",   items:["salessummary","finance","analytics","bizhealth","custfeedback"]},
   {id:"account", short:"Account",  name:"My Account",         icon:"user",    items:["account"], bottom:true},
-  {id:"settings", short:"Settings", name:"Settings",           icon:"gear",    items:["settings","documents"], bottom:true},
+  {id:"settings", short:"Settings", name:"Settings",           icon:"gear",    items:["settings","phonereminders","documents"], bottom:true},
   {id:"help", short:"Help",     name:"Help",               icon:"help",    items:["help","notebook","support","feedback"], bottom:true},
 ];
 const sectById = id => SECTIONS.find(s=>s.id===id);
@@ -10636,6 +10643,7 @@ async function enterApp(){
   updateSwitchLabel();
   renderHome();
   planAfterEnter();
+  try{ checkNagLink(); }catch(_){}
 }
 
 // Ends this person's session. A linked device goes back to its staff list;
@@ -10811,10 +10819,107 @@ async function renderCustomerFeedback(root){
   draw();
 }
 
+
+/* ---------- Phone reminders: lock-screen notifications on the owners' phones ----------
+   Sent by the database + edge function owner-push. Each one comes back every 30 minutes until someone taps Done.
+   Opening a notification goes to #nag=<id>.<key>, which needs no sign-in. */
+const PUSH_OK = () => ("serviceWorker" in navigator) && ("PushManager" in window) && ("Notification" in window);
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+const isHomeScreenApp = () => window.navigator.standalone===true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+function b64uToBytes(s){ const p="=".repeat((4-s.length%4)%4); const b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/")); return Uint8Array.from([...b].map(c=>c.charCodeAt(0))); }
+async function pushCurrentSub(){ if(!PUSH_OK()) return null; const reg=await navigator.serviceWorker.getRegistration(); return reg ? reg.pushManager.getSubscription() : null; }
+async function pushTurnOn(person){
+  if(!PUSH_OK()) throw new Error("This phone can't show reminders from the app.");
+  const key=await rpc("rpc_push_key"); if(!key) throw new Error("Reminders aren't switched on for the café yet.");
+  const perm=await Notification.requestPermission();
+  if(perm!=="granted") throw new Error("Notifications are off for this app. Turn them on in Settings > Notifications, then try again.");
+  const reg=await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64uToBytes(key)});
+  await rpc("rpc_push_subscribe",{p_token:ownerTok(), p_sub:sub.toJSON(), p_person:person, p_ua:navigator.userAgent});
+  try{ localStorage.setItem("mugna_push_person", person); }catch(_){}
+}
+function nagIcon(){ return window.DrawnIcons?DrawnIcons.icon("bell"):document.createTextNode(""); }
+function renderPhoneReminders(root){
+  root.innerHTML="";
+  root.append(el("div",{class:"section-head"},el("h2",{},"Phone reminders")),
+    el("p",{class:"help",style:"margin:0 2px 14px"},"Reminders show on the lock screen like a message. Each one comes back every 30 minutes until someone taps Done, for up to a day."));
+  const phoneCard=el("div",{class:"card"}), openCard=el("div",{class:"card",style:"margin-top:14px"}), whatCard=el("div",{class:"card",style:"margin-top:14px"});
+  root.append(phoneCard, openCard, whatCard);
+  whatCard.append(el("h3",{},"What gets sent"), el("ul",{},
+    el("li",{},"Right after closing (the last clock-out of the night): how much to set aside, in this order: stock, salary, rent and utilities, owner pay. The amounts come from the OPEX bag."),
+    el("li",{},"Right after closing: \"Did you log expenses or cash out today?\", with what's logged so far."),
+    el("li",{},"Saturday at 8 PM: send the staff their pay, with the amount from Payroll.")));
+  let data=null;
+  const drawPhone=async()=>{
+    phoneCard.innerHTML=""; phoneCard.append(el("h3",{},"This phone"));
+    if(isIOS() && !isHomeScreenApp()){
+      phoneCard.append(el("p",{},"On an iPhone, reminders only work from the app on the Home Screen."),
+        el("ol",{},el("li",{},"Open cafe.buhat.co in Safari."),el("li",{},"Tap Share, then Add to Home Screen, then Add."),
+          el("li",{},"Open the café app from the Home Screen and sign in."),el("li",{},"Come back to Settings > Phone reminders and tap Turn on.")));
+      return;
+    }
+    if(!PUSH_OK()){ phoneCard.append(el("p",{},"This phone or browser can't show reminders from the app. On an iPhone it needs iOS 16.4 or newer.")); return; }
+    const sub=await pushCurrentSub().catch(()=>null);
+    const mine=sub && data && data.phones.some(p=>p.endpoint===sub.endpoint);
+    const names=[...new Set([...activePartners().map(p=>p.name).filter(Boolean), "Bryan", "Cel"])];
+    let saved=""; try{ saved=localStorage.getItem("mugna_push_person")||""; }catch(_){}
+    const who=el("select",{class:"input"}, ...names.map(n=>el("option",{value:n, selected:n===saved},n)));
+    if(mine){
+      phoneCard.append(el("p",{},el("strong",{},"Reminders are on for this phone"), ` (${data.phones.find(p=>p.endpoint===sub.endpoint).person||"owner"}).`),
+        el("div",{class:"kbar"},
+          el("button",{class:"btn btn-brass",type:"button",onclick:async ev=>{ ev.target.disabled=true; try{ await rpc("rpc_push_test",{p_token:ownerTok()}); toast("Test sent. It should show in a minute.","ok"); }catch(e){ toast(e.message,"bad"); } ev.target.disabled=false; }},"Send a test"),
+          el("button",{class:"btn btn-ghost",type:"button",onclick:async()=>{ try{ await rpc("rpc_push_unsubscribe",{p_token:ownerTok(),p_endpoint:sub.endpoint}); await sub.unsubscribe(); toast("Reminders are off for this phone","ok"); load(); }catch(e){ toast(e.message,"bad"); } }},"Turn off on this phone")));
+    } else {
+      phoneCard.append(field("Whose phone is this?", who),
+        el("button",{class:"btn btn-brass",type:"button",onclick:async ev=>{ ev.target.disabled=true; try{ await pushTurnOn(who.value); toast("Reminders are on for this phone","ok"); load(); }catch(e){ toast(e.message,"bad"); ev.target.disabled=false; } }},"Turn on reminders"),
+        el("p",{class:"help"},"The phone asks once to allow notifications. Tap Allow."));
+    }
+    if(data && data.phones.length) phoneCard.append(el("p",{class:"help",style:"margin-top:10px"},"Phones getting reminders: "+data.phones.map(p=>p.person||"owner").join(", ")+"."));
+  };
+  const drawOpen=()=>{
+    openCard.innerHTML=""; openCard.append(el("h3",{},"Waiting for Done"));
+    if(!data || !data.open.length){ openCard.append(el("p",{class:"muted"},"Nothing waiting.")); }
+    (data?data.open:[]).forEach(g=>openCard.append(el("div",{class:"nag-row"},
+      el("div",{class:"nag-ic"},nagIcon()),
+      el("div",{class:"nag-txt"},el("strong",{},g.title),el("div",{class:"nag-body"},g.body.replace(/\nTap here, then Done[^\n]*$/,"")),
+        el("div",{class:"help"},g.sends?`Sent ${g.sends} time${g.sends>1?"s":""}`:"Not sent yet")),
+      el("button",{class:"btn btn-brass btn-sm",type:"button",onclick:()=>openNag(g.id,g.key,load)},"Done"))));
+    if(data && data.recent_done.length) openCard.append(el("p",{class:"help",style:"margin-top:10px"},"Done lately: "+data.recent_done.map(x=>`${x.title.split(":")[0]} (${x.done_by||"owner"}, ${new Date(x.done_at).toLocaleString("en-PH",{weekday:"short",hour:"numeric",minute:"2-digit"})})`).join("; ")));
+  };
+  const load=async()=>{ try{ data=await rpc("rpc_owner_nags",{p_token:ownerTok()}); }catch(e){ data=null; openCard.innerHTML=""; openCard.append(el("div",{class:"notice"},e.message)); }
+    root.querySelectorAll(".push-off-note").forEach(n=>n.remove());
+    if(data && !data.ready) phoneCard.before(el("div",{class:"notice push-off-note",style:"margin-bottom:12px"},"Reminders aren't switched on for the café yet."));
+    drawPhone(); drawOpen(); };
+  load();
+}
+/* A tapped notification lands here: show it with a big Done button. */
+async function openNag(id, key, after){
+  let g; try{ g=await rpc("rpc_owner_nag_get",{p_id:id,p_key:key}); }catch(e){ return toast(e.message,"bad"); }
+  if(!g) return toast("That reminder isn't there any more.","bad");
+  let who=""; try{ who=localStorage.getItem("mugna_push_person")||""; }catch(_){}
+  const body=el("div",{class:"nag-open"}, el("div",{class:"nag-ic big"},nagIcon()), el("h3",{},g.title),
+    el("div",{class:"nag-body"},g.body.replace(/\nTap here, then Done[^\n]*$/,"")),
+    g.done_at?el("p",{class:"help"},`Done ${new Date(g.done_at).toLocaleString("en-PH",{weekday:"short",hour:"numeric",minute:"2-digit"})}${g.done_by?" by "+g.done_by:""}.`):null,
+    g.kind==="pay_staff"&&!g.done_at?el("p",{class:"help"},"Done stops this reminder. To record the salary in the books, also mark it paid in Payroll."):null);
+  const done=async(back,ev)=>{ ev.target.disabled=true; try{ await rpc("rpc_owner_nag_done",{p_id:id,p_key:key,p_by:who||(State.currentUser&&State.currentUser.name)||null}); toast("Done. No more reminders for this one.","ok"); back.remove(); if(after) after(); }catch(e){ ev.target.disabled=false; toast(e.message,"bad"); } };
+  openModal({title:"Reminder", body, footer:back=>[
+    g.kind==="pay_staff"&&!g.done_at&&ownerTok()?el("button",{class:"btn btn-ghost",type:"button",onclick:()=>{ back.remove(); openSection("payroll"); }},"Open Payroll"):null,
+    g.done_at?el("button",{class:"btn btn-ghost",type:"button",onclick:()=>back.remove()},"Close")
+             :el("button",{class:"btn btn-brass big-done",type:"button",onclick:ev=>done(back,ev)},"Done")]});
+}
+function checkNagLink(){
+  const m=/^#nag=([0-9a-f-]{36})\.([0-9a-f-]{36})$/i.exec(location.hash||""); if(!m) return;
+  history.replaceState(null,"",location.pathname+location.search);
+  openNag(m[1], m[2]);
+}
+window.addEventListener("hashchange", checkNagLink);
+window.addEventListener("load", ()=>setTimeout(()=>{ try{ checkNagLink(); }catch(_){} }, 1200));
+
 const SECTION_EMO = { apphome:"🏠", dashboard:"📊", quicklog:"🧾", pos:"☕", reconciliation:"🧮", salessummary:"🗓️", finance:"⚖️",
   opexplan:"👜", expenses:"📒", balancesheet:"🏦", books:"💼", gcashcheck:"📱", profit:"🤝", myweek:"📅", shifts:"⏱️",
   staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", invcheck:"📋", stockcount:"🔢", shopping:"🛒", analytics:"📈", bizhealth:"❤️", custfeedback:"⭐",
-  account:"🙂", settings:"⚙️", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
+  account:"🙂", settings:"⚙️", phonereminders:"🔔", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
 
 function funGreeting(){
   const h=new Date().getHours();

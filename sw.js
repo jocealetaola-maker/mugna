@@ -24,3 +24,21 @@ self.addEventListener("fetch", e => {
   }
   if (/\/icons\/|manifest\.webmanifest$/.test(url.pathname)) e.respondWith(caches.match(req).then(r => r || fetch(req)));
 });
+
+/* Owner phone reminders: lock-screen notifications sent again every 30 minutes until someone taps Done in the app. */
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: "Café reminder", body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Café reminder", {
+    body: d.body || "", tag: d.tag || "nag", renotify: true, requireInteraction: true,
+    icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { url: d.url || "./" }
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    for (const c of list) { if ("focus" in c) { c.navigate ? c.navigate(url) : null; return c.focus(); } }
+    return self.clients.openWindow(url);
+  }));
+});
