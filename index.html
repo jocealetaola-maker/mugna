@@ -1473,6 +1473,7 @@ html.glass .app-ico .ai-sq{box-shadow:0 10px 20px -12px var(--c2),inset 0 1px 0 
 
 <script src="stock-count.js"></script>
 <script src="shopping-list.js"></script>
+<script src="offline.js"></script>
 <script>
 /* ============================================================
    CONFIG
@@ -11226,7 +11227,8 @@ function openCustomerKiosk(){
   drawCats(); drawMenu(); drawCart(); poke();
 }
 
-boot();
+/* offline mode wraps the data layer first, then the app starts */
+(window.MugnaOffline ? MugnaOffline.install().catch(e=>console.warn("offline",e)) : Promise.resolve()).then(boot);
 </script>
 <script>
 /* installable app: Safari → Share → Add to Home Screen */
