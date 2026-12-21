@@ -1285,6 +1285,24 @@ html.glass .kiosk-overlay.k2{background:linear-gradient(160deg,#f8f2ea,#f1e7da)}
 .xw-total{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-weight:700} .xw-total b{font-size:22px}
 .xw-foot{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;width:100%}
 @media(max-width:640px){ .xw-grid{grid-template-columns:repeat(2,1fr)} .xw-foot .btn{flex:1} }
+/* inventory check */
+.inv-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.inv-stat{padding:14px 16px;border-radius:18px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+html.glass .inv-stat{background:var(--glass);border-color:var(--glass-edge);box-shadow:var(--glass-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.inv-stat b{font-family:var(--mono);font-size:24px} .inv-stat span{font-size:12.5px;color:var(--bean)} .inv-stat.warn b{color:var(--clay)}
+.inv-note{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.inv-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.inv-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px} .inv-h h3{font-size:20px}
+.inv-sub{font-size:13px;margin:0 0 8px}
+.inv-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line-soft)}
+.inv-n{flex:1;min-width:0;display:flex;flex-direction:column} .inv-n small{color:var(--bean);font-size:12.5px} .inv-n small.neg{color:var(--clay);font-weight:600}
+.inv-q{font-size:13px;color:var(--bean);text-align:right} .inv-q.neg{color:var(--clay)}
+.inv-buy{text-align:right;display:flex;flex-direction:column} .inv-buy b{font-size:14px} .inv-buy small{color:var(--bean);font-size:12px}
+.inv-btn{position:relative} .inv-badge{min-width:24px;height:24px;padding:0 7px;border-radius:12px;display:inline-grid;place-items:center;background:#b8701a;color:#fff;font-size:13px;font-weight:800;margin-left:6px}
+@media(max-width:900px){ .inv-cols{grid-template-columns:1fr} }
+@media(max-width:640px){ .pos-actions .inv-btn{grid-column:1/-1;justify-content:center} }
+.k2-item .ki-best{display:inline-flex;align-items:center;gap:4px;margin-left:10px;vertical-align:3px;font-family:var(--ui);font-size:11.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:#a8561c;background:rgba(236,138,82,.16);padding:3px 9px 3px 7px;border-radius:999px}
+.k2-item .ki-best .di{width:14px;height:14px}
 /* ============ Home dashboard (Dec 2026) ============ */
 .dh-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:30px}
 .dh-tile{position:relative;border-radius:24px;padding:18px;min-height:150px;display:flex;flex-direction:column;gap:6px;overflow:hidden;
@@ -1685,6 +1703,7 @@ const SECTIONS = [
   {id:"addons",        label:"Add-ons",            render:renderAddons},
   {id:"inventory",     label:"Inventory",          render:renderInventory, staff:true},
   {id:"stockcount",    label:"Stock count",        render:(r,s)=>typeof renderStockCount==="function"?renderStockCount(r,s):r.append(el("div",{class:"card"},"Stock count needs the internet to load. Reload when you're back online.")), staff:true},
+  {id:"invcheck",      label:"Inventory check",    render:(r,s)=>renderInvCheck(r,s), staff:true},
   {id:"shopping",      label:"Shopping list",      render:(r,s)=>typeof renderShoppingList==="function"?renderShoppingList(r,s):r.append(el("div",{class:"card"},"The shopping list needs the internet to load. Reload when you're back online.")), staff:true},
   {id:"analytics",     label:"Product Analytics",  render:renderAnalytics},
   {id:"bizhealth",     label:"Business Health",    render:renderBusinessHealth},
@@ -1704,7 +1723,7 @@ const GROUPS = [
   {id:"sales", short:"Sales",    name:"Sales",              icon:"receipt", items:["pos","reconciliation"]},
   {id:"money", short:"Money",   name:"Money",              icon:"coin",    items:["expenses","opexplan","balancesheet","gcashcheck","books","profit"]},
   {id:"team", short:"Team",    name:"Team",               icon:"people",  items:["myweek","shifts","staffroster","payroll","camera"]},
-  {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["menu","addons","inventory","stockcount","shopping"]},
+  {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["invcheck","menu","addons","inventory","stockcount","shopping"]},
   {id:"reports", short:"Reports",  name:"Reports",            icon:"chart",   items:["salessummary","finance","analytics","bizhealth","custfeedback"]},
   {id:"account", short:"Account",  name:"My Account",         icon:"user",    items:["account"], bottom:true},
   {id:"settings", short:"Settings", name:"Settings",           icon:"gear",    items:["settings","documents"], bottom:true},
@@ -5104,12 +5123,7 @@ function shiftOwnerList(sh){
   const draws=(State.data.owner_cash_draws||[]).filter(d=>d.shift_id===sh.id).map(d=>({amount:d.amount,what:"Owner draw"}));
   return [...logs,...draws];
 }
-function stockToCount(){
-  const ing=State.data.ingredients||[];
-  const neg=ing.filter(i=>i.stock_qty!=null && Number(i.stock_qty)<0);
-  const low=lowStockList().map(x=>x.i).filter(i=>!neg.includes(i));
-  return {neg, low, all:[...neg,...low]};
-}
+function stockToCount(){ const list=invToCount().map(x=>x.i); return {all:list}; }
 function sqRow(q, ans, yesLbl, noLbl, onYes, onNo, extra){
   const done=!!ans;
   return el("div",{class:"sq-row"+(done?" done":"")},
@@ -5139,7 +5153,7 @@ function clockOutCheck(id,name){
         ()=>{ shiftQSet(sh,{owner:"Nobody took any"}); draw(bk); },
         sqLogged(shiftOwnerList(sh), "None logged on this shift")),
       st.all.length ? sqRow(`${st.all.length} stock item${st.all.length===1?"":"s"} need${st.all.length===1?"s":""} a count`, a.stock, "Count now", "Later",
-        ()=>{ shiftQSet(sh,{stock:"Counting"}); bk.remove(); openSection("stockcount"); },
+        ()=>{ shiftQSet(sh,{stock:"Counting"}); bk.remove(); scStart("weekly", st.all.map(i=>i.id)); },
         ()=>{ shiftQSet(sh,{stock:"Skipped tonight"}); draw(bk); },
         el("div",{class:"sq-chips"}, ...st.all.slice(0,8).map(i=>el("span",{class:"sq-chip"+(Number(i.stock_qty)<0?" neg":"")}, i.name)),
           st.all.length>8?el("span",{class:"sq-chip more"},`+${st.all.length-8} more`):null)) : null);
@@ -5543,7 +5557,7 @@ function renderPOS(root){
     el("div",{class:"pa-till"},
       mine ? el("button",{class:"btn btn-primary btn-med pa-clock",onclick:()=>clockOut(mine.id,mine.name)},"Clock Out")
            : el("button",{class:"btn btn-brass btn-med pa-clock",onclick:clockIn},"Clock In"),
-      isOwner()?redFlagsButton():null,
+      canSee(sectById("invcheck"))?invCheckButton():null,
       el("button",{class:"btn btn-ghost btn-sm",title:"Customer-facing menu",onclick:openCustomerKiosk},"🧋 Customer menu"),
       canOwnerView()?el("button",{class:"btn btn-ghost btn-med",id:"ownerViewBtn",title:"Open the owner screens in a new tab. This screen stays signed in.",onclick:openOwnerView},"👁 Owner view"):null),
     el("div",{class:"pa-tools"},
@@ -10717,6 +10731,16 @@ function catEmoji(cat){
   return "🥤";
 }
 function catSoft(cat){ const h=_hex(catColor(cat)); return h ? _mix(h,[255,255,255],.84) : "#f3ede1"; }
+/* cups sold per drink in the last 30 days, for the customer menu's best sellers */
+let K2_SOLD=null, K2_SOLD_AT=0;
+function k2Sold(){
+  if(K2_SOLD && Date.now()-K2_SOLD_AT<10*60000) return K2_SOLD;
+  const cut=Date.now()-30*864e5, n={};
+  (State.data.sales||[]).forEach(s=>{ if(!isActiveSale(s)) return; if(new Date(s.sold_at||s.created_at).getTime()<cut) return;
+    (s.items||[]).forEach(li=>{ if(li.menu_id) n[li.menu_id]=(n[li.menu_id]||0)+(Number(li.qty)||1); }); });
+  K2_SOLD=n; K2_SOLD_AT=Date.now(); return n;
+}
+function k2BestOf(items){ const n=k2Sold(); let best=null, bn=0; items.forEach(it=>{ const c=n[it.id]||0; if(c>bn){ bn=c; best=it; } }); return bn>=3?best:null; }
 function menuDesc(it){ const d=cfg().menu_desc; return String((d&&d[it.id]) || it.description || "").trim(); }
 function splitMenuName(n){ const m=String(n||"").match(/^(.*?)\s*\((.+)\)\s*$/); return m ? {name:m[1].trim(), alt:m[2].trim()} : {name:String(n||""), alt:""}; }
 
@@ -10787,7 +10811,7 @@ async function renderCustomerFeedback(root){
 
 const SECTION_EMO = { apphome:"🏠", dashboard:"📊", quicklog:"🧾", pos:"☕", reconciliation:"🧮", salessummary:"🗓️", finance:"⚖️",
   opexplan:"👜", expenses:"📒", balancesheet:"🏦", books:"💼", gcashcheck:"📱", profit:"🤝", myweek:"📅", shifts:"⏱️",
-  staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", stockcount:"🔢", shopping:"🛒", analytics:"📈", bizhealth:"❤️", custfeedback:"⭐",
+  staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", invcheck:"📋", stockcount:"🔢", shopping:"🛒", analytics:"📈", bizhealth:"❤️", custfeedback:"⭐",
   account:"🙂", settings:"⚙️", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
 
 function funGreeting(){
@@ -10806,6 +10830,113 @@ function appIcon(emo, cls, label, onclick, note, locked){
     note?el("span",{class:"ai-n"}, note):null,
     locked?el("span",{class:"pro-tag"},"Pro"):null);
 }
+/* ============================================================
+   INVENTORY CHECK (Dec 2026): replaces Red flags.
+   What to count (stock the POS can't be sure of) and what to buy for the week, from the last 4 weeks of sales.
+   Reads only. Counting happens on Stock count, ticking on Shopping list.
+   ============================================================ */
+const INV={counts:null, last:null, loading:null};
+function invLoadCounts(){
+  if(INV.loading) return INV.loading;
+  INV.loading=(async()=>{ const map={}; let last=null;
+    try{ const {data,error}=await scoped(sb.from("stock_counts").select("count_date,kind,lines")).order("count_date",{ascending:false}).limit(80);
+      if(!error) (data||[]).forEach(r=>{ if(!last) last=r; (r.lines||[]).forEach(l=>{ if(l && l.ingredient_id && l.counted!=null && !map[l.ingredient_id]) map[l.ingredient_id]=r.count_date; }); }); }catch(_){}
+    INV.counts=map; INV.last=last; INV.loading=null; return map; })();
+  return INV.loading;
+}
+const invDays = d => d ? Math.floor((new Date(todayISO()) - new Date(String(d).slice(0,10)))/864e5) : Infinity;
+function invUse(){ try{ return typeof slWeeklyUse==="function" ? slWeeklyUse() : {}; }catch(_){ return {}; } }
+/* items to count, most urgent first */
+function invToCount(use){
+  use=use||invUse(); const counts=INV.counts||{}, out=[];
+  (State.data.ingredients||[]).forEach(i=>{
+    const st=i.stock_qty==null?null:Number(i.stock_qty), wk=use[i.id]||0, last=counts[i.id]||null, age=invDays(last);
+    let why=null, rank=9;
+    if(st!=null && st<0){ why="Below zero, needs a count"; rank=0; }
+    else if(wk>0 && INV.counts && !last){ why="Used in drinks, never counted"; rank=1; }
+    else if(wk>0 && age>7 && last){ why=`Last counted ${age} days ago`; rank=2; }
+    else if(wk>0 && st!=null && st<wk){ why="Less than a week left"; rank=3; }
+    if(why) out.push({i, why, rank, last, wk});
+  });
+  return out.sort((a,b)=>a.rank-b.rank || b.wk*(Number(b.i.cost_per_unit)||0)-a.wk*(Number(a.i.cost_per_unit)||0));
+}
+/* what to buy for one week, from sales */
+function invToBuy(use){
+  use=use||invUse(); const counts=INV.counts||{}, out=[];
+  const steps={}; try{ (slCfg().items||[]).forEach(it=>{ if(it.ing && Number(it.step)>0) steps[it.ing]={step:Number(it.step),label:it.label}; }); }catch(_){}
+  (State.data.ingredients||[]).forEach(i=>{
+    const wk=use[i.id]||0; if(!(wk>0)) return;
+    const st=i.stock_qty==null?null:Number(i.stock_qty);
+    const trusted = st!=null && st>=0 && !!counts[i.id];            // only after a count is the POS number real
+    const onHand = trusted ? st : null;
+    let need=Math.max(0, wk*1.25-(onHand||0));                      // a week's worth plus a little spare
+    if(!(need>0)) { out.push({i, wk, onHand, qty:0, packs:0, cost:0, trusted}); return; }
+    const pack=Number(i.pack_size)>0?Number(i.pack_size):0, sl=steps[i.id];
+    const step = pack || (sl&&sl.step) || (i.unit==="g"||i.unit==="ml" ? 100 : 1);
+    const n=Math.ceil(need/step-1e-9), qty=n*step;
+    out.push({i, wk, onHand, qty, n, step, label: pack?"pack":(sl&&sl.label)||"", cost:qty*(Number(i.cost_per_unit)||0), trusted});
+  });
+  return out.sort((a,b)=>b.cost-a.cost);
+}
+function invAmt(q,u){ return typeof slAmt==="function" ? slAmt(q,u) : fmtQty(q,u); }
+function invBuyText(b){
+  if(!b.qty) return "Enough for the week";
+  if(b.label==="pack") return `${b.n} pack${b.n===1?"":"s"} (${invAmt(b.qty,b.i.unit)})`;
+  if(b.label) return `${b.n} × ${b.label}`;
+  return invAmt(b.qty,b.i.unit);
+}
+function invSummary(){ const use=invUse(); const c=invToCount(use), b=invToBuy(use).filter(x=>x.qty>0); return {count:c.length, buy:b.length}; }
+function renderInvCheck(root){
+  root.append(topbar("Inventory check","What to count and what to buy, from the last 4 weeks of sales"));
+  const box=el("div",{class:"inv-wrap"}); root.append(box);
+  const draw=()=>{
+    box.innerHTML="";
+    const use=invUse(), cnt=invToCount(use), buyAll=invToBuy(use), buy=buyAll.filter(b=>b.qty>0);
+    const neg=(State.data.ingredients||[]).filter(i=>i.stock_qty!=null && Number(i.stock_qty)<0).length;
+    const lastFull=INV.last && INV.last.kind==="full" ? INV.last.count_date : null;
+    const est=buy.reduce((a,b)=>a+b.cost,0);
+    box.append(el("div",{class:"inv-sum"},
+      el("div",{class:"inv-stat warn"}, el("b",{},String(cnt.length)), el("span",{},"to count")),
+      el("div",{class:"inv-stat"}, el("b",{},String(buy.length)), el("span",{},"to buy this week")),
+      isOwner()?el("div",{class:"inv-stat"}, el("b",{},"₱"+Math.round(est).toLocaleString("en-PH")), el("span",{},"about, at the prices in the POS")):null,
+      el("div",{class:"inv-stat"}, el("b",{}, INV.last?fmtDate(INV.last.count_date+"T12:00:00"):"Never"), el("span",{},"last stock count"))));
+    if(INV.counts==null) box.append(el("div",{class:"notice"},"Loading the stock counts…"));
+    if(neg) box.append(el("div",{class:"notice inv-note"},
+      el("span",{}, `${neg} item${neg===1?" is":"s are"} below zero in the POS, so those numbers can't be trusted. Until they're counted, the buy amounts below are worked out from sales only: about one week's worth each.`),
+      el("button",{class:"btn btn-brass btn-sm",onclick:()=>scStart("full",(State.data.ingredients||[]).map(i=>i.id))},"Count everything")));
+    // count
+    const cBox=el("div",{class:"card inv-card"});
+    cBox.append(el("div",{class:"inv-h"}, el("h3",{},"Count these"),
+      cnt.length?el("button",{class:"btn btn-primary btn-sm",onclick:()=>scStart("weekly",cnt.map(x=>x.i.id))},`Count these ${cnt.length}`):null));
+    if(!cnt.length) cBox.append(el("p",{class:"muted"},"Everything has been counted recently. Nothing to count."));
+    cnt.forEach(x=>{ const st=Number(x.i.stock_qty);
+      cBox.append(el("div",{class:"inv-row"}, el("span",{class:"xw-pic sm"}, xwIcon(XW_ING_ICON,x.i.name)),
+        el("div",{class:"inv-n"}, el("b",{},x.i.name), el("small",{class:x.rank===0?"neg":""}, x.why)),
+        el("span",{class:"inv-q mono"+(st<0?" neg":"")}, x.i.stock_qty==null?"Not tracked":`POS says ${invAmt(st,x.i.unit)}`))); });
+    // buy
+    const bBox=el("div",{class:"card inv-card"});
+    bBox.append(el("div",{class:"inv-h"}, el("h3",{},"Buy for the week"),
+      canSee(sectById("shopping"))?el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("shopping")},"Open shopping list"):null),
+      el("p",{class:"muted inv-sub"},"Each amount is a week of sales plus a little spare, minus what's on the shelf. What's on the shelf only counts once the item has been counted."));
+    if(!buy.length) bBox.append(el("p",{class:"muted"},"Nothing to buy: there's enough of everything for a week."));
+    buy.forEach(b=>bBox.append(el("div",{class:"inv-row"}, el("span",{class:"xw-pic sm"}, xwIcon(XW_ING_ICON,b.i.name)),
+      el("div",{class:"inv-n"}, el("b",{},b.i.name), el("small",{}, `Sales use about ${invAmt(b.wk,b.i.unit)} a week · `+(b.trusted?`${invAmt(b.onHand,b.i.unit)} on the shelf`:"shelf not counted yet"))),
+      el("div",{class:"inv-buy"}, el("b",{},invBuyText(b)), isOwner()&&b.cost?el("small",{class:"mono"},"≈ "+peso(b.cost)):null))));
+    const enough=buyAll.filter(b=>!b.qty);
+    if(enough.length) bBox.append(el("p",{class:"muted inv-sub",style:"margin-top:10px"}, `Enough for the week: ${enough.map(b=>b.i.name).join(", ")}.`));
+    box.append(el("div",{class:"inv-cols"}, cBox, bBox));
+  };
+  draw();
+  if(INV.counts==null) invLoadCounts().then(()=>{ if(State.section==="invcheck") draw(); });
+
+}
+function invCheckButton(){
+  const b=el("button",{class:"btn btn-med inv-btn",type:"button",onclick:()=>openSection("invcheck")},"📋 Inventory check");
+  const fill=()=>{ const {count}=invSummary(); const old=$(".inv-badge",b); if(old) old.remove(); if(count) b.append(el("span",{class:"inv-badge"},String(count))); };
+  fill(); if(INV.counts==null) invLoadCounts().then(fill);
+  return b;
+}
+
 /* ---------- Home dashboard tiles ---------- */
 function homeBizDay(){ const sh=myOpenShift(); return sh ? shiftDay(sh) : ownerBizDay(new Date()); }
 function homeMoneyToday(){
@@ -10828,6 +10959,7 @@ function dhTile(cls, emo, title, sub, fn, opts={}){
   if(opts.more) t.append(el("button",{class:"dh-more",type:"button",onclick:opts.more[1]},opts.more[0]));
   return t;
 }
+const invInvSub = sm => sm.count||sm.buy ? `${sm.count} to count · ${sm.buy} to buy this week` : "Everything counted and stocked";
 function homeDashGrid(){
   const g=el("div",{class:"dh-grid"}); let i=0;
   const owner=isOwner(), m=homeMoneyToday();
@@ -10850,13 +10982,16 @@ function homeDashGrid(){
       el("div",{class:"dh-week"}, `This week so far: ${short(m.week)} in sales. Tap for the full summary.`));
     g.append(t);
   }
-  if(owner){ const t=dhTile("t-flags","🚩","Red flags","",()=>openRedFlags(),{i:i++,badge:0}); flagTileFill(t); g.append(t); loadFlagAlerts().then(updateFlagBadges); }
+  { const sm=invSummary();
+    const t=dhTile("t-flags","📋","Inventory check", invInvSub(sm), ()=>openSection("invcheck"),{i:i++,badge:sm.count});
+    g.append(t);
+    if(INV.counts==null) invLoadCounts().then(()=>{ const s2=invSummary(); const sub=$(".dh-s",t); if(sub) sub.textContent=invInvSub(s2); const b=$(".dh-badge",t); if(b){ b.textContent=String(s2.count); b.classList.toggle("hide",!s2.count); } }); }
   g.append(dhTile("t-kiosk","🧋","Customer menu","Hand the tablet over so customers can order",()=>openCustomerKiosk(),{i:i++}));
   if(owner && sectById("quicklog")){
     g.append(dhTile("t-log","🧾","Expenses", m.nExp?`${m.nExp} logged today${m.waiting?`, ${m.waiting} to approve`:""}`:"Snap a receipt, done in seconds",()=>openSection("quicklog"),
       {i:i++, more: canSee(sectById("expenses"))?["See the expense log",()=>openSection("expenses")]:null}));
   }
-  if(canSee(sectById("shopping")) && typeof slHomeCount==="function"){ const n=slHomeCount();
+  if(owner && canSee(sectById("shopping")) && typeof slHomeCount==="function"){ const n=slHomeCount();
     g.append(dhTile("t-shop","🛒","Shopping list", n==null?"What to buy this week":n?`${n} thing${n===1?"":"s"} to buy this week`:"Nothing to buy this week",()=>openSection("shopping"),{i:i++})); }
   return g;
 }
@@ -10974,7 +11109,8 @@ function openCustomerKiosk(){
   function drawMenu(){
     scroll.innerHTML="";
     (activeCat?[activeCat]:cats).forEach(cat=>{
-      const items=menu.filter(m=>(m.category||"Other")===cat); if(!items.length) return;
+      let items=menu.filter(m=>(m.category||"Other")===cat); if(!items.length) return;
+      const top=k2BestOf(items); if(top) items=[top, ...items.filter(x=>x!==top)];   // the category's best seller goes first
       const soft=catSoft(cat), col=catColor(cat);
       scroll.append(el("div",{class:"k2-group-h",style:`--cat-soft:${soft}`}, el("span",{class:"kg-e","aria-hidden":"true"},catEmoji(cat)), cat));
       const grid=el("div",{class:"k2-grid"});
@@ -10983,7 +11119,7 @@ function openCustomerKiosk(){
         const q=Object.values(KCART).filter(l=>l.item.id===it.id).reduce((a,l)=>a+l.qty,0);
         grid.append(el("button",{class:"k2-item",type:"button",style:`--cat:${col};--cat-soft:${soft}`,onclick:()=>pick(it)},
           q?el("span",{class:"ki-q","aria-label":`${q} in your order`},`×${q}`):null,
-          el("span",{class:"ki-n"}, nm.name),
+          el("span",{class:"ki-n"}, nm.name, it===top?el("span",{class:"ki-best"}, window.DrawnIcons?DrawnIcons.icon("star"):null, "Best seller"):null),
           nm.alt?el("span",{class:"ki-alt"}, nm.alt):null,
           d?el("span",{class:"ki-d"}, d):null,
           el("span",{class:"ki-f"}, el("span",{class:"ki-p"}, peso(it.price)), el("span",{class:"ki-add"},"+ Add"))));
