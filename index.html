@@ -1239,6 +1239,18 @@ html.glass .k2-staff{background:rgba(255,255,255,.6)}
   html.glass .cart-bar{background:rgba(36,26,21,.82);-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%)}
 }
 html.glass .modal-foot{background:rgba(252,249,245,.9)}
+/* shift questions */
+.sq-body{display:flex;flex-direction:column;gap:10px}
+.sq-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:18px;background:rgba(255,255,255,.7);border:1px solid rgba(120,92,70,.14)}
+.sq-row.done{background:rgba(231,238,222,.7);border-color:rgba(94,115,80,.25)}
+.sq-q{flex:1 1 260px;display:flex;flex-direction:column;gap:6px} .sq-q b{font-size:15.5px;line-height:1.3}
+.sq-sub{color:var(--bean);font-size:12.5px}
+.sq-a{display:flex;gap:8px;flex-wrap:wrap} .sq-a .btn{min-height:46px;min-width:96px}
+.sq-ok{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--sage);font-size:14px}
+.sq-ok::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--sage)}
+.sq-chips{display:flex;flex-wrap:wrap;gap:6px} .sq-chip{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:rgba(234,177,82,.18);color:#7a5418}
+.sq-chip.neg{background:rgba(176,84,60,.14);color:var(--clay)} .sq-chip.more{background:rgba(120,92,70,.1);color:var(--bean)}
+@media(max-width:640px){ .sq-a{width:100%} .sq-a .btn{flex:1} }
 /* ============ Home dashboard (Dec 2026) ============ */
 .dh-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:30px}
 .dh-tile{position:relative;border-radius:24px;padding:18px;min-height:150px;display:flex;flex-direction:column;gap:6px;overflow:hidden;
@@ -3270,7 +3282,7 @@ function settingsReminders(){
   const outB=el("input",{class:"input",type:"number",min:"0",value:r.clockout_minutes_before??10});
   // alarm
   const eOn=el("input",{type:"checkbox",checked:r.expense_prompt!==false});
-  const eMin=el("select",{class:"input"}, ...[[30,"Every 30 minutes"],[60,"Every hour"],[90,"Every 90 minutes"],[120,"Every 2 hours"]].map(([v,l])=>el("option",{value:v,selected:(Number(r.expense_prompt_mins)||60)===v},l)));
+  const eMin=el("select",{class:"input"}, ...[[30,"Every 30 minutes"],[60,"Every hour"],[90,"Every 90 minutes"],[120,"Every 2 hours"]].map(([v,l])=>el("option",{value:v,selected:(Number(r.expense_prompt_mins)||SHIFTQ_EVERY_MIN)===v},l)));
   const cOn=el("input",{type:"checkbox",checked:r.clockout_check!==false});
   const gapIn=el("input",{class:"input",type:"number",step:"1",min:"1",inputmode:"numeric",value:moneyGap()});
   const bankIn=el("input",{type:"checkbox",checked:cafeHasBank()});
@@ -3325,7 +3337,7 @@ function settingsReminders(){
       el("div",{class:"form-row alarm-voices"}, voiceRow("in","Clock in",aInTxt), voiceRow("out","Clock out",aOutTxt)))
   ], ()=>saveSettings({config:{...cfg(), orders:{prompt:oPrompt.checked,print:oPrint.value,width:Number(oWidth.value)||58,kitchen:oKitchen.checked,header:oHead.value.trim(),footer:oFoot.value.trim()}, reminders:{...(cfg().reminders||{}), clockin_msg:inMsg.value.trim(), clockout_msg:outMsg.value.trim(),
       clockin_minutes_before:Number(inB.value)||0, clockout_minutes_before:Number(outB.value)||0,
-      expense_prompt:eOn.checked, expense_prompt_mins:Number(eMin.value)||60, clockout_check:cOn.checked,
+      expense_prompt:eOn.checked, expense_prompt_mins:Number(eMin.value)||SHIFTQ_EVERY_MIN, clockout_check:cOn.checked,
       alarm_on:aOn.checked, alarm_in_after:Math.max(0,Number(aIn.value)||0), alarm_out_after:Math.max(0,Number(aOut.value)||0),
       alarm_repeat:Number(aRep.value)||60, alarm_in_text:aInTxt.value.trim()||ALARM_DEFAULTS.alarm_in_text, alarm_out_text:aOutTxt.value.trim()||ALARM_DEFAULTS.alarm_out_text,
       alarm_in_url:urls.in, alarm_out_url:urls.out}, money_alerts:{...(cfg().money_alerts||{}), gap:Math.max(1,Number(gapIn.value)||200)}, has_bank:!!bankIn.checked}}));
@@ -4955,9 +4967,9 @@ function closingHandoff({day, counted, shiftId, name}){
 }
 
 /* ---------- Money out: every peso that leaves needs a reason ---------- */
-function moneyOutModal(){
+function moneyOutModal(preset){
   const kinds=[["expense","🧾 Paid for something"],["owner","👤 An owner took it"],...(cafeHasBank()?[["bank","🏦 Put in the bank"]]:[]),["swap","🔁 Customer GCash cash-in / out"],["change","🪙 Took back my change money"]];
-  let kind="expense";
+  let kind=preset||"expense";
   const seg=el("div",{class:"seg",style:"margin-bottom:12px;flex-wrap:wrap"});
   const amt=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ amount"});
   const from=el("select",{class:"input"}, ...[["Cash","Cash register"],["GCash","GCash"]].map(([v,l])=>el("option",{value:v},l)));
@@ -5018,7 +5030,7 @@ function moneyFlags(add){
 
 /* ---------- reminders: "did you log everything?" ---------- */
 const NUDGE={last:0,timer:null};
-const nudgeCfg=()=>({ on:(cfg().reminders||{}).expense_prompt!==false, mins:Math.max(15,Number((cfg().reminders||{}).expense_prompt_mins)||60), preCount:(cfg().reminders||{}).clockout_check!==false });
+const nudgeCfg=()=>({ on:(cfg().reminders||{}).expense_prompt!==false, mins:Math.max(15,Number((cfg().reminders||{}).expense_prompt_mins)||SHIFTQ_EVERY_MIN), preCount:(cfg().reminders||{}).clockout_check!==false });
 function logCheckBody(intro){
   return el("div",{}, el("p",{style:"margin-top:0"},intro),
     el("ul",{class:"nudge-list"}, el("li",{},"Paid for something from the register (ice, milk, delivery, supplies)?"),
@@ -5028,11 +5040,12 @@ function logCheckBody(intro){
 function nudgeBoot(){
   if(NUDGE.timer) return; NUDGE.last=Date.now();
   NUDGE.timer=setInterval(()=>{
-    const c=nudgeCfg(); if(!c.on || !State.currentUser || isOwner() || !$("#appView") || $("#appView").style.display==="none") return;
-    if(!myOpenShift()) { NUDGE.last=Date.now(); return; }
-    if($("#modalRoot .modal-back")) return;                         // never interrupt a form
-    if(Date.now()-NUDGE.last < c.mins*60000) return;
-    NUDGE.last=Date.now(); logCheckModal();
+    const c=nudgeCfg(); if(!c.on || !shiftQAsks() || !$("#appView") || $("#appView").style.display==="none") return;
+    const sh=myOpenShift(); if(!sh) { NUDGE.last=Date.now(); return; }
+    if($("#modalRoot .modal-back") || document.body.classList.contains("kiosk-on")) return;   // never interrupt a form or the customer menu
+    const last=Math.max(NUDGE.shown||0, shiftQGet(sh).lastAt||0, new Date(sh.time_in).getTime());   // counts from the shift's start, so a reload doesn't reset it
+    if(Date.now()-last < c.mins*60000) return;
+    NUDGE.shown=Date.now(); shiftSpendPrompt(sh);
   }, 30000);
 }
 function logCheckModal(onDone){
@@ -5042,12 +5055,87 @@ function logCheckModal(onDone){
     State.v>=27?el("button",{class:"btn btn-ghost",onclick:()=>{ rm(bk); registerMoveModal(()=>{ if(State.section) go(State.section); }); }},"➕ Change money"):null,
     el("button",{class:"btn btn-brass",onclick:()=>{ rm(bk); quickExpense(); }},"💸 Log an expense")]});
 }
-/* before the clock-out count: the usual reasons for over / short */
+/* ---------- Shift questions (Dec 2026 sketch): plain yes / no questions staff must answer ----------
+   Shown on the café's own tablet whoever is signed in (the Owner / Mgmt login included), and on any
+   device for staff. Answers are kept on this device per shift, so nobody is asked the same thing twice. */
+const SHIFTQ_EVERY_MIN=120;                       // the "did you spend anything?" check during a shift
+function onCafeDevice(){ return !!(BUHAT && BUHAT.deviceInfo); }
+function shiftQAsks(){ return !!State.currentUser && (!isOwner() || onCafeDevice()); }
+function shiftQKey(sh){ return "mugna_shiftq_"+(sh&&sh.id||"none"); }
+function shiftQGet(sh){ try{ return JSON.parse(localStorage.getItem(shiftQKey(sh))||"{}"); }catch(_){ return {}; } }
+function shiftQSet(sh,patch){ const v={...shiftQGet(sh),...patch}; try{ localStorage.setItem(shiftQKey(sh),JSON.stringify(v)); }catch(_){} return v; }
+function shiftSpendList(sh, since){ return expensesOfShift(sh).filter(e=>!since || new Date(e.created_at||0).getTime()>=since); }
+function shiftOwnerList(sh){
+  const logs=moneyLog().filter(x=>x.kind==="owner_took" && x.shift_id===sh.id).map(x=>({amount:x.amount,what:`${x.who||"Owner"} · ${x.from||"Cash"}`}));
+  const draws=(State.data.owner_cash_draws||[]).filter(d=>d.shift_id===sh.id).map(d=>({amount:d.amount,what:"Owner draw"}));
+  return [...logs,...draws];
+}
+function stockToCount(){
+  const ing=State.data.ingredients||[];
+  const neg=ing.filter(i=>i.stock_qty!=null && Number(i.stock_qty)<0);
+  const low=lowStockList().map(x=>x.i).filter(i=>!neg.includes(i));
+  return {neg, low, all:[...neg,...low]};
+}
+function sqRow(q, ans, yesLbl, noLbl, onYes, onNo, extra){
+  const done=!!ans;
+  return el("div",{class:"sq-row"+(done?" done":"")},
+    el("div",{class:"sq-q"}, el("b",{},q), extra||null),
+    el("div",{class:"sq-a"},
+      done ? el("span",{class:"sq-ok"}, ans)
+           : [el("button",{class:"btn btn-ghost",type:"button",onclick:onNo},noLbl), el("button",{class:"btn btn-brass",type:"button",onclick:onYes},yesLbl)]));
+}
+function sqLogged(list, none){
+  if(!list.length) return el("small",{class:"sq-sub"}, none);
+  const tot=list.reduce((a,x)=>a+Number(x.amount||0),0);
+  return el("small",{class:"sq-sub"}, `Already logged: ${list.length} for ${peso(tot)}`);
+}
+/* at clock-out: three questions, then the drawer count */
 function clockOutCheck(id,name){
-  openModal({title:"Before you count the register",body:logCheckBody("Anything not logged yet will show up as over or short. Take a moment:"),footer:bk=>[
-    State.v>=27?el("button",{class:"btn btn-ghost",onclick:()=>{ bk.remove(); registerMoveModal(()=>clockOut(id,name,true)); }},"➕ Change money"):null,
-    el("button",{class:"btn btn-ghost",onclick:()=>{ bk.remove(); quickExpense(); }},"💸 Log an expense"),
-    el("button",{class:"btn btn-brass",onclick:()=>{ bk.remove(); clockOut(id,name,true); }},"✓ All logged, count now")]});
+  const sh=shiftById(id)||myOpenShift(); if(!sh) return clockOut(id,name,true);
+  const st=stockToCount();
+  const draw=bk=>{
+    const a=shiftQGet(sh), body=$(".sq-body",bk); body.innerHTML="";
+    body.append(
+      sqRow("Did you spend anything this shift that isn't logged yet?", a.spend, "Yes, log it", "No, all logged",
+        ()=>{ shiftQSet(sh,{spend:"Logged"}); bk.remove(); quickExpense(); },
+        ()=>{ shiftQSet(sh,{spend:"Nothing else to log"}); draw(bk); },
+        sqLogged(shiftSpendList(sh).map(e=>({amount:e.amount})), "Nothing logged on this shift yet")),
+      sqRow("Did anyone take cash or GCash for the owner (Bryan or Cel)?", a.owner, "Yes, log it", "No",
+        ()=>{ shiftQSet(sh,{owner:"Logged"}); bk.remove(); moneyOutModal("owner"); },
+        ()=>{ shiftQSet(sh,{owner:"Nobody took any"}); draw(bk); },
+        sqLogged(shiftOwnerList(sh), "None logged on this shift")),
+      st.all.length ? sqRow(`${st.all.length} stock item${st.all.length===1?"":"s"} need${st.all.length===1?"s":""} a count`, a.stock, "Count now", "Later",
+        ()=>{ shiftQSet(sh,{stock:"Counting"}); bk.remove(); openSection("stockcount"); },
+        ()=>{ shiftQSet(sh,{stock:"Skipped tonight"}); draw(bk); },
+        el("div",{class:"sq-chips"}, ...st.all.slice(0,8).map(i=>el("span",{class:"sq-chip"+(Number(i.stock_qty)<0?" neg":"")}, i.name)),
+          st.all.length>8?el("span",{class:"sq-chip more"},`+${st.all.length-8} more`):null)) : null);
+    const ready=a.spend && a.owner && (a.stock || !st.all.length);
+    const go=$(".sq-go",bk); go.disabled=!ready; go.textContent=ready?"Count the drawer":"Answer the questions first";
+  };
+  const back=openModal({title:"Before you clock out", body:el("div",{class:"sq-wrap"},
+      el("p",{class:"muted",style:"margin-top:0"},"Three quick answers so tonight's count matches."), el("div",{class:"sq-body"})),
+    footer:bk=>[el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Cancel"),
+      el("button",{class:"btn btn-primary sq-go",disabled:"",onclick:()=>{ bk.remove(); clockOut(id,name,true); }},"Answer the questions first")]});
+  draw(back);
+}
+/* during the shift: every 2 hours, two plain questions */
+function shiftSpendPrompt(sh){
+  const a=shiftQGet(sh), since=a.lastAt||new Date(sh.time_in).getTime();
+  const sinceTxt=new Date(since).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"});
+  let spend=null, owner=null;
+  const back=openModal({title:"Quick check", body:el("div",{class:"sq-wrap"}, el("div",{class:"sq-body"})),
+    footer:bk=>[el("button",{class:"btn btn-primary sq-go",disabled:"",onclick:()=>{ shiftQSet(sh,{lastAt:Date.now()}); bk.remove(); }},"Done")]});
+  const draw=()=>{
+    const body=$(".sq-body",back); body.innerHTML="";
+    body.append(
+      sqRow(`Did you spend anything since ${sinceTxt}?`, spend, "Yes, log it", "No",
+        ()=>{ shiftQSet(sh,{lastAt:Date.now()}); back.remove(); quickExpense(); }, ()=>{ spend="No"; draw(); },
+        sqLogged(shiftSpendList(sh,since).map(e=>({amount:e.amount})), "Nothing logged since then")),
+      sqRow("Did anyone take cash or GCash for the owner?", owner, "Yes, log it", "No",
+        ()=>{ shiftQSet(sh,{lastAt:Date.now()}); back.remove(); moneyOutModal("owner"); }, ()=>{ owner="No"; draw(); }));
+    const go=$(".sq-go",back); go.disabled=!(spend&&owner);
+  };
+  draw();
 }
 
 /* ---------- Owner pay (Payroll screen) ---------- */
@@ -5747,7 +5835,7 @@ function askShortReason(shortBy, shiftId, name){
 }
 async function clockOut(id,name,checked){
   let sh=(State.data.shifts||[]).find(s=>s.id===id); if(!sh) return;
-  if(!checked && !isOwner() && nudgeCfg().preCount && (()=>{ const r=registerShift(); return !r||r.id===id; })()) return clockOutCheck(id,name);
+  if(!checked && shiftQAsks() && nudgeCfg().preCount && (()=>{ const r=registerShift(); return !r||r.id===id; })()) return clockOutCheck(id,name);
   const reg=registerShift(), others=(State.data.shifts||[]).filter(s=>!s.time_out && s.id!==id);
   if(State.v>=24 && reg && reg.id!==id){
     // someone who clocked in earlier still holds the register: no count needed
