@@ -5543,7 +5543,7 @@ function expBulkBar(rows, redraw){
       }catch(e){ ev.target.disabled=false; toast(e.message,"bad"); }
       async function finish(res){
         await Promise.all([refresh("expenses"),refresh("ingredients")]); EXP_SEL.clear();
-        const bad=(res.failed||0); toast(`${res.changed} expense${res.changed===1?"":"s"} updated${bad?`, ${bad} couldn't be changed (${(res.errors[0]||{}).error||"see Books health"})`:""}`, bad?"bad":"ok"); go("expenses");
+        const bad=(res.failed||0); toast(`${res.changed} expense${res.changed===1?"":"s"} updated${bad?`, ${bad} couldn't be changed (${(res.errors[0]||{}).error||"unknown reason"})`:""}`, bad?"bad":"ok"); go("expenses");
       }
     }},`Apply to ${n}`)));
   return bar;
@@ -6389,7 +6389,7 @@ function renderBalanceSheet(root){
       el("span",{class:"muted",style:"font-size:13px"},`Books started ${fmtDate(State.acct.start_date)}`)),
     el("button",{class:"btn btn-brass btn-sm",onclick:()=>openOwnerMoneyModal("in")},"＋ Add my money"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openOwnerMoneyModal("out")},"− Take money home")));
-  const healthBox=el("div",{style:"margin-bottom:14px"}); root.append(healthBox); drawBooksHealth(healthBox);
+  // Books health card removed (Dec 2026, Cel: nobody checks it). drawBooksHealth() is kept but not shown.
   const waitBox=moneyWaitingCard(()=>go("balancesheet")); if(waitBox) root.append(waitBox);
   const box=el("div",{}); root.append(box);
   const plBox=el("div",{style:"margin-top:16px"}); root.append(plBox);
