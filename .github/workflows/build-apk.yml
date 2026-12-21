@@ -23,7 +23,11 @@ jobs:
           ls -la app/build/outputs/apk/release/
       - name: Save the APK to the android-app-build branch
         run: |
-          mkdir -p /tmp/out && cp app/build/outputs/apk/release/*.apk /tmp/out/
+          mkdir -p /tmp/out
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/out/app-release-unsigned-aligned.apk
+          "$BT/zipalign" -c -p 4 /tmp/out/app-release-unsigned-aligned.apk
+          cp "$BT/lib/apksigner.jar" /tmp/out/   # Google's signing tool (Java), used to sign with the café key outside GitHub
           cd /tmp/out
           git init -q -b android-app-build
           git config user.name "github-actions"
