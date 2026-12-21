@@ -10845,7 +10845,18 @@ function renderPhoneReminders(root){
   root.append(el("div",{class:"section-head"},el("h2",{},"Phone reminders")),
     el("p",{class:"help",style:"margin:0 2px 14px"},"Reminders show on the lock screen like a message. Each one comes back every 30 minutes until someone taps Done, for up to a day."));
   const phoneCard=el("div",{class:"card"}), openCard=el("div",{class:"card",style:"margin-top:14px"}), whatCard=el("div",{class:"card",style:"margin-top:14px"});
-  root.append(phoneCard, openCard, whatCard);
+  const remCard=el("div",{class:"card",style:"margin-top:14px"});
+  root.append(phoneCard, openCard, remCard, whatCard);
+  remCard.append(el("h3",{},"iPhone Reminders app (optional)"),
+    el("p",{},"Each reminder has an Add to Reminders button. It puts the to-dos in the Reminders app, one per line, where they stay until ticked. It needs a small shortcut, made once:"),
+    el("ol",{},
+      el("li",{},"Open the Shortcuts app, tap +, and name the shortcut Cafe Reminders (exactly)."),
+      el("li",{},"Add the action Split Text. Set it to split Shortcut Input by New Lines."),
+      el("li",{},"Add Repeat with Each, for the Split Text."),
+      el("li",{},"Inside the repeat, add Add New Reminder. Set the reminder to Repeat Item, and the list to Café (make the list in Reminders first)."),
+      el("li",{},"Tap Done. Then come back here and tap Try it.")),
+    el("p",{class:"help"},"Ticking a to-do in Reminders doesn't stop the lock-screen alerts. Tap Done in the café app for that."),
+    isIOS()?el("button",{class:"btn btn-ghost",type:"button",onclick:()=>addNagToReminders({kind:"set_aside",title:"Test from the café app",body:"1. First to-do\n2. Second to-do"})},"Try it"):null);
   whatCard.append(el("h3",{},"What gets sent"), el("ul",{},
     el("li",{},"Right after closing (the last clock-out of the night): how much to set aside, in this order: stock, salary, rent and utilities, owner pay. The amounts come from the OPEX bag."),
     el("li",{},"Right after closing: \"Did you log expenses or cash out today?\", with what's logged so far."),
@@ -10893,6 +10904,15 @@ function renderPhoneReminders(root){
     drawPhone(); drawOpen(); };
   load();
 }
+/* iPhone Reminders app: hands the reminder to Bryan's "Cafe Reminders" shortcut, one to-do per line. */
+const IOS_SHORTCUT="Cafe Reminders";
+function nagReminderLines(g){
+  const lines=String(g.body||"").split("\n").filter(l=>l.trim() && !/^Tap here, then Done/i.test(l) && !/then tap Done\.?$/i.test(l)).map(l=>l.replace(/^\d+\.\s*/,""));
+  return [g.title, ...(g.kind==="set_aside"||g.kind==="pay_staff"?lines:[])].join("\n");
+}
+function addNagToReminders(g){
+  location.href="shortcuts://run-shortcut?name="+encodeURIComponent(IOS_SHORTCUT)+"&input=text&text="+encodeURIComponent(nagReminderLines(g));
+}
 /* A tapped notification lands here: show it with a big Done button. */
 async function openNag(id, key, after){
   let g; try{ g=await rpc("rpc_owner_nag_get",{p_id:id,p_key:key}); }catch(e){ return toast(e.message,"bad"); }
@@ -10905,6 +10925,7 @@ async function openNag(id, key, after){
   const done=async(back,ev)=>{ ev.target.disabled=true; try{ await rpc("rpc_owner_nag_done",{p_id:id,p_key:key,p_by:who||(State.currentUser&&State.currentUser.name)||null}); toast("Done. No more reminders for this one.","ok"); back.remove(); if(after) after(); }catch(e){ ev.target.disabled=false; toast(e.message,"bad"); } };
   openModal({title:"Reminder", body, footer:back=>[
     g.kind==="pay_staff"&&!g.done_at&&ownerTok()?el("button",{class:"btn btn-ghost",type:"button",onclick:()=>{ back.remove(); openSection("payroll"); }},"Open Payroll"):null,
+    isIOS()&&!g.done_at?el("button",{class:"btn btn-ghost",type:"button",onclick:()=>addNagToReminders(g)},"Add to Reminders"):null,
     g.done_at?el("button",{class:"btn btn-ghost",type:"button",onclick:()=>back.remove()},"Close")
              :el("button",{class:"btn btn-brass big-done",type:"button",onclick:ev=>done(back,ev)},"Done")]});
 }
