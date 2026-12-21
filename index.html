@@ -1887,6 +1887,7 @@ function coverDay(dd, grace){
 }
 function coverLateWithExtra(data){
   if(!data || !Array.isArray(data.staff)) return data;
+  if(data.staff.some(s=>s&&s.pay_rule==="shift_9h")) return data; /* 9-hour rule: the server already counts the whole shift */
   const grace=Number(data.settings&&data.settings.grace_min!=null ? data.settings.grace_min : 10);
   for(const s of data.staff){
     const days=s.days||[];
@@ -9106,9 +9107,10 @@ function renderPayrollSheet(root){
   root.append(cal, el("p",{class:"help",style:"margin:8px 2px 0"},"Tap a day to plan the shift, mark a rest day, holiday or leave, or approve overtime. Days you leave empty follow the weekly schedule in Staff Roster."), sum,
     el("div",{class:"card pay-rules",style:"margin-top:16px"}, el("h3",{},"How pay is worked out"),
       el("ul",{},
-        el("li",{},"Hourly rate = daily rate ÷ planned hours (after the unpaid break)."),
-        el("li",{},"Late: extra time after the shift covers lateness first. Only minutes still late after that are deducted — none within 10 minutes, and every minute past that. Leaving early is still deducted per minute."),
-        el("li",{},"Overtime is only the extra time left after covering lateness, and only when you approve it: 125% of the hourly rate (rest days and holidays: 130% on top of the day rate). A shift starting at or just after midnight stays on that day even if they clock in up to 90 minutes early the evening before."),
+        el("li",{},"A shift is 9 hours, lunch included. Hourly rate = daily rate ÷ 9."),
+        el("li",{},"Time worked = clock-in to clock-out. Coming in late or early doesn't matter as long as the shift adds up to 9 hours."),
+        el("li",{},"Short of 9 hours: none deducted within 10 minutes, and every minute past that."),
+        el("li",{},"Overtime is only the time past 9 hours, and only when you approve it: 125% of the hourly rate (rest days and holidays: 130% on top of the day rate)."),
         el("li",{},"Rest day or special holiday worked: +30%. Regular holiday worked: 200%. Regular holiday not worked (if planned) and paid leave: paid in full."),
         el("li",{},"Allowance is added for each day worked. Vale, bonuses and other changes go in Adjust."),
         el("li",{},"Every Saturday 8 PM: payslips go to staff on Telegram, and the owners get the \"send salary\" reminder with ✅ Paid buttons."))));
@@ -9121,7 +9123,7 @@ function dayBadges(dd){
   if(dd.status==="absent") b.push(["bad","Absent"]);
   if(dd.status==="on_shift") b.push(["info","On shift"]);
   if(dd.late) b.push(["bad",`Late ${mins(dd.late)}`]);
-  if(dd.under) b.push(["warn",`Left ${mins(dd.under)} early`]);
+  if(dd.under) b.push(["warn",dd.shift_min?`${mins(dd.under)} short of ${dd.shift_min/60}h`:`Left ${mins(dd.under)} early`]);
   if(dd.ot_actual>0){ if(dd.ot_approved==null) b.push(["ot",`OT ${mins(dd.ot_actual)} · approve?`]); else b.push(["ok",`OT ${mins(dd.ot_paid)} approved`]); }
   return b;
 }
@@ -9174,7 +9176,7 @@ function editPayDay(s,dd){
   plannedCb.onchange=sync; sync();
   const otIn=el("input",{class:"input",type:"number",min:"0",step:"5",value:dd.ot_approved??"",placeholder:dd.ot_actual?String(dd.ot_actual):"0"});
   const otBox = dd.ot_actual>0 ? el("div",{class:"ot-box"},
-      el("div",{}, el("strong",{},`Stayed ${mins(dd.ot_actual)} after the shift`), dd.ot_approved!=null?el("span",{class:"muted"},` · ${mins(dd.ot_approved)} approved`):el("span",{class:"pc-badge b-ot",style:"margin-left:6px"},"not approved yet")),
+      el("div",{}, el("strong",{},dd.shift_min?`Worked ${mins(dd.ot_actual)} past ${dd.shift_min/60} hours`:`Stayed ${mins(dd.ot_actual)} after the shift`), dd.ot_approved!=null?el("span",{class:"muted"},` · ${mins(dd.ot_approved)} approved`):el("span",{class:"pc-badge b-ot",style:"margin-left:6px"},"not approved yet")),
       el("div",{class:"kbar",style:"margin-top:8px"},
         el("button",{class:"btn btn-ghost btn-sm",type:"button",onclick:()=>{otIn.value=dd.ot_actual;}},`Approve all ${mins(dd.ot_actual)}`),
         el("button",{class:"btn btn-ghost btn-sm",type:"button",onclick:()=>{otIn.value=0;}},"No overtime")),
@@ -9437,13 +9439,13 @@ ${L(`Basic pay (${s.days_worked} day${s.days_worked==1?"":"s"} worked${s.days_pa
 ${s.premium?L("Rest day / holiday premium",s.premium):""}${s.overtime?L(`Overtime (${mins(s.ot_minutes)})`,s.overtime):""}${s.allowance?L("Allowance",s.allowance):""}
 <tr class="t"><td>Gross pay</td><td class="n">${peso(s.gross)}</td></tr></table><br>
 <table><tr><th>Deductions & adjustments</th><th class="n">Amount</th></tr>
-${s.deductions?L(`Late / undertime (${s.late_minutes+s.under_minutes} min)`,s.deductions,true):""}
+${s.deductions?L(`${s.pay_rule==="shift_9h"?"Short of 9 hours":"Late / undertime"} (${s.late_minutes+s.under_minutes} min)`,s.deductions,true):""}
 ${(s.adjustments||[]).map(a=>L(esc(a.label),Number(a.amount),Number(a.amount)<0)).join("")||(!s.deductions?`<tr><td colspan="2" class="small">None</td></tr>`:"")}
 <tr class="t"><td>NET PAY</td><td class="n">${peso(s.net)}</td></tr></table><br>
 ${partsOf(s).length?`<table><tr><th colspan="2">PAYMENTS</th></tr>${partsOf(s).map(x=>`<tr><td>${fmtDate(x.paid_on)} · ${esc(x.method)}${x.note?` · ${esc(x.note)}`:""}</td><td class="n">${peso(x.amount)}</td></tr>`).join("")}
 ${balanceOf(s)>0.005?`<tr class="t"><td>Still to pay</td><td class="n">${peso(balanceOf(s))}</td></tr>`:""}</table><br>`:""}
 <table><tr><th>Day</th><th>Type</th><th>Planned</th><th>Clocked</th><th class="n">Late</th><th class="n">Early</th><th class="n">OT</th><th class="n">Day pay</th></tr>${days}</table>
-<p class="small">${s.run_status==="paid"?`Paid ${s.paid_at?fmtDate(s.paid_at):""} by ${esc(paidLabel(s))}.`:s.run_status==="partial"?`Paid ${peso(s.paid_total)} so far; ${peso(balanceOf(s))} still to pay.`:"Not paid yet."} Extra time covers lateness before it can be overtime. Late still left is deducted when more than ${PAY_DATA?.settings?.grace_min??10} minutes. Overtime is paid when approved.</p>
+<p class="small">${s.run_status==="paid"?`Paid ${s.paid_at?fmtDate(s.paid_at):""} by ${esc(paidLabel(s))}.`:s.run_status==="partial"?`Paid ${peso(s.paid_total)} so far; ${peso(balanceOf(s))} still to pay.`:"Not paid yet."} A shift is 9 hours, lunch included. Time short of 9 hours is deducted when more than ${PAY_DATA?.settings?.grace_min??10} minutes. Only time past 9 hours is overtime, paid when approved.</p>
 <div class="sig"><div class="line">Received by: ${esc(s.legal_name||s.name)}</div></div>`;
 }
 function showPayslip(s){
