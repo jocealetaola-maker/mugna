@@ -1264,6 +1264,27 @@ html.glass .kiosk-overlay.k2{background:linear-gradient(160deg,#f8f2ea,#f1e7da)}
   .k2-item{grid-template-areas:"n n" "alt alt" "d d" "f f";padding:14px 16px 14px 22px}
   .k2-item .ki-f{flex-direction:row;justify-content:space-between;align-items:center;margin-top:6px}
 }
+/* step-by-step expense log */
+.xw-modal{width:min(720px,100%)}
+.xw-steps{display:flex;gap:6px;margin:0 0 12px} .xw-steps span{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:rgba(120,92,70,.08);color:var(--bean)}
+.xw-steps span.on{background:var(--ink);color:#fff}
+.xw-h{font-family:var(--disp);font-size:22px;margin:0 0 12px}
+.xw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;margin-top:10px}
+.xw-ing{max-height:min(52vh,460px);overflow-y:auto;padding:2px}
+.xw-tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 8px 12px;border-radius:18px;border:1px solid rgba(120,92,70,.14);background:rgba(255,255,255,.75);cursor:pointer;min-height:118px;transition:transform .12s var(--fun-ease)}
+.xw-tile:active{transform:scale(.96)} .xw-tile.on{border-color:var(--brass);box-shadow:0 0 0 2px rgba(211,94,42,.25)}
+.xw-pic{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;font-size:30px;color:var(--brass-deep);background:linear-gradient(150deg,#fff3ea,#f7dcc8);box-shadow:inset 0 0 0 1px rgba(255,255,255,.8)}
+.xw-pic .di,.xw-pic svg{width:1em;height:1em}
+.xw-pic.big{width:64px;height:64px;font-size:36px;flex:none} .xw-pic.sm{width:40px;height:40px;font-size:22px;border-radius:13px;flex:none}
+.xw-l{font-weight:700;font-size:14px;line-height:1.2} .xw-n{font-size:12px;color:var(--bean)} .xw-n.neg{color:var(--clay);font-weight:600}
+.xw-item{display:flex;align-items:center;gap:14px;margin-bottom:10px} .xw-after{font-size:13px;color:var(--bean);margin-top:4px}
+.xw-qty{display:grid;grid-template-columns:56px 1fr 56px;gap:8px} .xw-pm{font-size:22px;padding:0;min-height:52px}
+.xw-lines{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.xw-line{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.75);border:1px solid rgba(120,92,70,.12)}
+.xw-ln{flex:1;min-width:0;display:flex;flex-direction:column} .xw-ln small{color:var(--bean)}
+.xw-total{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-weight:700} .xw-total b{font-size:22px}
+.xw-foot{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;width:100%}
+@media(max-width:640px){ .xw-grid{grid-template-columns:repeat(2,1fr)} .xw-foot .btn{flex:1} }
 /* ============ Home dashboard (Dec 2026) ============ */
 .dh-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:30px}
 .dh-tile{position:relative;border-radius:24px;padding:18px;min-height:150px;display:flex;flex-direction:column;gap:6px;overflow:hidden;
@@ -6914,7 +6935,7 @@ function renderQuickLog(root){
   start();
 }
 /* Quick expense (date, amount, category, notes; ingredients → what was bought) */
-function quickExpense(){
+function quickExpenseClassic(){
   const qSh=myOpenShift();
   const date=el("input",{class:"input",type:"date",value:qSh?shiftDay(qSh):todayISO()});
   const amt=el("input",{class:"input",type:"number",step:"0.01",placeholder:"₱"});
@@ -6957,6 +6978,127 @@ function quickExpense(){
       }catch(e){ toast(e.message,"bad"); }
     }},"Save expense")]});
 }
+
+/* ---------- Log an expense, one step at a time (Dec 2026) ----------
+   1) what kind of spend (category)  2) for stock: which item, with a drawn picture  3) how many and how much.
+   Saves the same expense row as before (purchase_items moves the stock). */
+const XW_CAT_ICON=[[/ingredient|inventory|stock/i,"basket"],[/supplies|supply/i,"package"],[/utilit/i,"bulb"],[/rent/i,"building-store"],
+  [/transport|delivery|fare/i,"rocket"],[/repair|mainten/i,"settings"],[/market|ads/i,"speakerphone"],[/internet|load|phone/i,"device-mobile"],
+  [/salary|wage|payroll|employee/i,"users"],[/food|meal/i,"tools-kitchen-2"],[/.*/,"receipt"]];
+const XW_ING_ICON=[[/milk|cream|condensed|evap/i,"milk"],[/bean|coffee|espresso|cold brew/i,"coffee"],[/matcha|tea|leaf|rose/i,"leaf"],
+  [/cup|lid|straw|dome|sleeve/i,"cup"],[/ice\b|^ice/i,"ice-cream-2"],[/syrup|sauce|jam|puree|base|water|soda|tonic|honey|agave/i,"bottle"],
+  [/lemon|yuzu|citron|orange|lychee|strawberr|blueberr|mango|passion|apple|fruit/i,"lemon"],[/muffin|cake|biscoff|cookie/i,"cake"],
+  [/choco|cocoa|tablea|cinnamon/i,"cookie"],[/sugar|salt|powder|flour|egg|butter/i,"flask"],[/.*/,"package"]];
+const xwIcon=(list,txt)=>{ const n=(list.find(([re])=>re.test(String(txt||"")))||[0,"package"])[1]; return window.DrawnIcons?DrawnIcons.icon(n):el("span",{}); };
+function quickExpense(){
+  const qSh=myOpenShift(), bagLeft=opexBagTotals(opexPlan()).left;
+  const X={step:"cat", cat:"", lines:[], cur:null, amount:"", src:"Business", notes:"", file:null, q:""};
+  const body=el("div",{class:"xw"}), foot=el("div",{class:"xw-foot"});
+  const back=openModal({title:"Log an expense", body:el("div",{},body), footer:()=>[foot]});
+  const m=$(".modal",back); if(m) m.classList.add("xw-modal");
+  const ings=()=>[...(State.data.ingredients||[])].sort((a,b)=>String(a.name).localeCompare(b.name));
+  const stockCat=()=>State.v>=11 && isStockCategory(X.cat) && ings().length>0;
+  const total=()=>X.lines.reduce((a,l)=>a+(Number(l.amount)||0),0);
+  const btn=(cls,txt,fn,dis)=>el("button",{class:"btn "+cls,type:"button",disabled:dis?"":null,onclick:fn},txt);
+  const crumbs=()=>el("div",{class:"xw-steps"}, ...["What for","Item","Details"].filter((t,i)=>i!==1||stockCat()||X.step==="item")
+    .map((t,i,arr)=>el("span",{class:({cat:0,item:1,amt:stockCat()?2:1})[X.step]>=i?"on":""},t)));
+  function draw(){
+    body.innerHTML=""; foot.innerHTML="";
+    if(X.step==="cat"){
+      body.append(crumbs(), el("h3",{class:"xw-h"},"What did you pay for?"));
+      const g=el("div",{class:"xw-grid"});
+      [...new Set(expenseCategories())].forEach(c=>g.append(el("button",{class:"xw-tile"+(X.cat===c?" on":""),type:"button",onclick:()=>{ X.cat=c; X.step=stockCat()?"item":"amt"; if(!stockCat()) X.lines=[]; draw(); }},
+        el("span",{class:"xw-pic"}, xwIcon(XW_CAT_ICON,c)), el("span",{class:"xw-l"},c), isStockCategory(c)?el("span",{class:"xw-n"},"Adds to stock"):null)));
+      body.append(g); foot.append(btn("btn-ghost","Cancel",()=>back.remove()));
+      return;
+    }
+    if(X.step==="item"){
+      body.append(crumbs(), el("h3",{class:"xw-h"},X.lines.length?"Add another item":"Which item did you buy?"));
+      const search=el("input",{class:"input",placeholder:"Search, e.g. milk",value:X.q,oninput:e=>{ X.q=e.target.value; fill(); }});
+      const g=el("div",{class:"xw-grid xw-ing"});
+      const fill=()=>{ g.innerHTML=""; const q=X.q.trim().toLowerCase();
+        ings().filter(i=>!q||String(i.name).toLowerCase().includes(q)).forEach(i=>{ const st=Number(i.stock_qty);
+          g.append(el("button",{class:"xw-tile",type:"button",onclick:()=>{ X.cur={ingredient_id:i.id, mode:Number(i.pack_size)>0?"packs":"units", n:"", amount:""}; X.step="amt"; draw(); }},
+            el("span",{class:"xw-pic"}, xwIcon(XW_ING_ICON,i.name)), el("span",{class:"xw-l"},i.name),
+            el("span",{class:"xw-n"+(i.stock_qty!=null&&st<0?" neg":"")}, i.stock_qty==null?"Not tracked":`In stock: ${fmtQty(st,i.unit)}`))); });
+        if(!g.children.length) g.append(el("div",{class:"muted"},"No item with that name.")); };
+      fill(); body.append(search, g);
+      foot.append(btn("btn-ghost","Back",()=>{ X.step=X.lines.length?"amt":"cat"; draw(); }));
+      if(X.lines.length) foot.append(btn("btn-brass","Done adding items",()=>{ X.step="amt"; draw(); }));
+      setTimeout(()=>{ try{ if(matchMedia("(hover:hover)").matches) search.focus(); }catch(_){} },50);
+      return;
+    }
+    // details
+    body.append(crumbs());
+    if(stockCat()){
+      if(X.cur){
+        const i=ings().find(x=>x.id===X.cur.ingredient_id), pack=Number(i&&i.pack_size)>0;
+        const qtyOf=()=>{ const v=parseFloat(X.cur.n)||0; return X.cur.mode==="packs"&&pack ? v*Number(i.pack_size) : v; };
+        const after=el("div",{class:"xw-after"});
+        const upAfter=()=>{ after.textContent=`In stock now ${fmtQty(Number(i.stock_qty||0),i.unit)}`+(qtyOf()?`, after this ${fmtQty(Number(i.stock_qty||0)+qtyOf(),i.unit)}`:""); };
+        const n=el("input",{class:"input big-input",type:"number",min:"0",step:"any",inputmode:"decimal",value:X.cur.n,placeholder:X.cur.mode==="packs"?"How many packs":`How many ${i.unit||""}`.trim(),oninput:e=>{ X.cur.n=e.target.value; upAfter(); }});
+        const step=d=>{ X.cur.n=String(Math.max(0,(parseFloat(X.cur.n)||0)+d)); n.value=X.cur.n; upAfter(); };
+        const seg=pack?el("div",{class:"seg",style:"margin:0 0 8px"},
+          el("button",{type:"button",class:X.cur.mode==="packs"?"on":"",onclick:()=>{X.cur.mode="packs"; draw();}},`Packs of ${fmtQty(i.pack_size,i.unit)}`),
+          el("button",{type:"button",class:X.cur.mode==="units"?"on":"",onclick:()=>{X.cur.mode="units"; draw();}},i.unit||"Units")):null;
+        const cost=el("input",{class:"input big-input",type:"number",min:"0",step:"0.01",inputmode:"decimal",value:X.cur.amount,placeholder:"₱ total paid",oninput:e=>{ X.cur.amount=e.target.value; }});
+        upAfter();
+        body.append(el("div",{class:"xw-item"}, el("span",{class:"xw-pic big"}, xwIcon(XW_ING_ICON,i.name)), el("div",{}, el("h3",{class:"xw-h",style:"margin:0"},i.name), after)),
+          seg, el("label",{class:"fld"}, el("span",{},"How many did you buy?"), el("div",{class:"xw-qty"}, btn("btn-ghost xw-pm","−",()=>step(-1)), n, btn("btn-ghost xw-pm","+",()=>step(1)))),
+          field("How much did you pay for it?", cost));
+        foot.append(btn("btn-ghost","Back",()=>{ X.cur=null; X.step="item"; draw(); }),
+          btn("btn-brass","Add this item",()=>{ const q=qtyOf(), a=parseFloat(X.cur.amount);
+            if(!(q>0)) return toast("Enter how many you bought","bad"); if(!(a>0)) return toast("Enter how much you paid","bad");
+            X.lines.push({lid:newLid(), ingredient_id:i.id, name:i.name, unit:i.unit, mode:X.cur.mode, packs:X.cur.mode==="packs"?(parseFloat(X.cur.n)||null):null, qty:q, amount:Math.round(a*100)/100, update_cost:false});
+            X.cur=null; draw(); }));
+        return;
+      }
+      body.append(el("h3",{class:"xw-h"},"Here's what you bought"),
+        el("div",{class:"xw-lines"}, ...X.lines.map((l,ix)=>el("div",{class:"xw-line"}, el("span",{class:"xw-pic sm"}, xwIcon(XW_ING_ICON,l.name)),
+          el("div",{class:"xw-ln"}, el("b",{},l.name), el("small",{}, l.mode==="packs"&&l.packs?`${scNumX(l.packs)} pack${l.packs==1?"":"s"} · ${fmtQty(l.qty,l.unit)}`:fmtQty(l.qty,l.unit))),
+          el("span",{class:"mono"},peso(l.amount)), el("button",{class:"iconbtn",type:"button",title:"Remove",onclick:()=>{ X.lines.splice(ix,1); if(!X.lines.length) X.step="item"; draw(); }},"✕")))),
+        btn("btn-ghost btn-sm","+ Add another item",()=>{ X.step="item"; draw(); }),
+        el("div",{class:"xw-total"}, el("span",{},"Total"), el("b",{class:"mono"},peso(total()))));
+    } else {
+      const amt=el("input",{class:"input big-input",type:"number",min:"0",step:"0.01",inputmode:"decimal",value:X.amount,placeholder:"₱ amount",oninput:e=>{ X.amount=e.target.value; }});
+      body.append(el("div",{class:"xw-item"}, el("span",{class:"xw-pic big"}, xwIcon(XW_CAT_ICON,X.cat)), el("h3",{class:"xw-h",style:"margin:0"},X.cat)),
+        field("How much did you pay?",amt));
+    }
+    const src=el("select",{class:"input",onchange:e=>{ X.src=e.target.value; }}, el("option",{value:"Business"},"Cash register"),
+      ...(bagLeft>0?[el("option",{value:"Bag"},`OPEX bag (${peso(bagLeft)} in it)`)]:[]), el("option",{value:"GCash"},"GCash"));
+    src.value=X.src;
+    const notes=el("input",{class:"input",value:X.notes,placeholder:stockCat()?"Optional, e.g. which store":"What was it for? (needed)",oninput:e=>{ X.notes=e.target.value; }});
+    const photo=el("input",{class:"input",type:"file",accept:"image/*,application/pdf",capture:"environment",onchange:e=>{ X.file=e.target.files&&e.target.files[0]||null; }});
+    body.append(el("div",{class:"form-row"}, field("Paid from",src), field(stockCat()?"Note":"What was it for?",notes)), field("Receipt photo",photo,"Optional, but it helps at tax time."),
+      isOwner()?null:el("div",{class:"help"},"Goes to the owner for approval. It is counted in the cash check right away."));
+    foot.append(btn("btn-ghost","Back",()=>{ X.step=stockCat()?"item":"cat"; draw(); }),
+      btn("btn-brass","Save expense",async ev=>{
+        const items=stockCat()?X.lines:[], a=stockCat()?total():parseFloat(X.amount);
+        if(!(a>0)) return toast(stockCat()?"Add at least one item":"Enter the amount","bad");
+        const auto=items.length?"Bought "+items.map(l=>l.name).join(", "):"";
+        const what=(X.notes.trim()?(auto?auto+" · ":"")+X.notes.trim():auto);
+        if(!what) return toast("Say what it was for","bad");
+        const fromBag=X.src==="Bag";
+        if(fromBag && a>opexBagTotals(opexPlan()).left+0.001) return toast(`The bag only has ${peso(opexBagTotals(opexPlan()).left)}`,"bad");
+        ev.target.disabled=true;
+        const tag=fromBag?{staff_name:State.currentUser.name}:(shiftTag()||{});
+        let receipt=null;
+        if(X.file){ try{ receipt=(await uploadFile(X.file,"receipts")).url; }catch(e){ toast("Receipt photo didn't upload, the expense is still saved: "+e.message,"bad"); } }
+        const day=qSh?shiftDay(qSh):todayISO();
+        try{
+          const saved=await ins("expenses",{spent_at:day, supplier:"", description:`${what}${fromBag?" · paid from the OPEX bag":""} (${State.currentUser.name})`,
+            category:X.cat, amount:Math.round(a*100)/100, expense_type:"Consumables", source:fromBag?"Business":X.src, status:isOwner()?"approved":"pending", has_receipt:receipt?"Yes":"No", ...(receipt?{receipt_url:receipt}:{}), ...tag,
+            ...(State.v>=11 ? {purchase_items:items, needs_items: isStockCategory(X.cat) && !items.length} : {})});
+          if(fromBag){ let ok=false; try{ ok=await noteBagSpend(a, day, what, saved&&saved.id); }catch(_){} if(!ok) toast("Saved, but the OPEX bag total didn't go down. Fix it on the OPEX bag page.","bad"); }
+          await Promise.all([refresh("expenses"),refresh("ingredients")]); back.remove();
+          toast((items.length?"Expense saved · stock updated":"Expense saved")+(isOwner()?"":" · waiting for approval"),"ok");
+          if(State.section==="pos"||State.section==="apphome") go(State.section);
+        }catch(e){ ev.target.disabled=false; toast(e.message,"bad"); }
+      }));
+  }
+  draw();
+}
+const scNumX = n => (Math.round((Number(n)||0)*100)/100).toLocaleString("en-PH",{maximumFractionDigits:2});
 
 function approveExpense(e){
   const go2=async()=>{ try{ await upd("expenses",e.id,{status:"approved"}); await Promise.all([refresh("expenses"),refresh("ingredients")]); go("expenses"); toast("Approved","ok"); }catch(err){ toast(err.message,"bad"); } };
