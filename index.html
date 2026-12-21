@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="glass">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -1159,6 +1159,140 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .cfb-meta{font-size:12.5px; color:var(--bean)}
 .cfb-empty{text-align:center; padding:28px 16px}
 .cfb-empty svg{width:42px; height:42px; color:var(--brass)}
+/* ============ Glass skin (Dec 2026): frosted panels over a warm Mugnâ backdrop ============
+   Everything sits under html.glass, so taking the class off brings back the old look. */
+html.glass{--glass:rgba(255,255,255,.58);--glass-hi:rgba(255,255,255,.74);--glass-lo:rgba(255,255,255,.42);
+  --glass-edge:rgba(255,255,255,.78);--glass-line:rgba(120,92,70,.14);--glass-blur:blur(18px) saturate(160%);
+  --glass-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 12px 32px -16px rgba(70,44,24,.28),0 2px 6px -2px rgba(70,44,24,.08);
+  --line:rgba(120,92,70,.16);--line-soft:rgba(120,92,70,.09);background:#f4ede3}
+html.glass body{background:transparent;position:relative}
+html.glass body::before{content:"";position:fixed;inset:-10vmax;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(42vmax 42vmax at 6% 4%,rgba(236,140,88,.42),transparent 62%),
+    radial-gradient(38vmax 38vmax at 96% 12%,rgba(86,168,154,.30),transparent 62%),
+    radial-gradient(46vmax 46vmax at 78% 98%,rgba(236,190,104,.38),transparent 62%),
+    radial-gradient(34vmax 34vmax at 18% 88%,rgba(196,120,150,.18),transparent 62%),
+    linear-gradient(160deg,#f8f2ea 0%,#f1e7da 100%)}
+/* shared frosted surface */
+html.glass .card,html.glass .group-section,html.glass .notice,html.glass .fun-folder,html.glass .modal,html.glass .flyout,
+html.glass .dh-tile,html.glass .recon-box,html.glass .house-ad,html.glass .plan-banner{
+  background:var(--glass);border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+html.glass .modal{background:rgba(252,249,245,.88)}
+html.glass .modal-back,html.glass .fun-folder-back{background:rgba(40,26,18,.28);-webkit-backdrop-filter:blur(10px) saturate(140%);backdrop-filter:blur(10px) saturate(140%)}
+html.glass .notice{background:var(--glass-lo);color:var(--bean)}
+html.glass .recon-box.gcash-box{border-color:rgba(29,111,184,.45)} html.glass .recon-box.cash-box{border-color:rgba(94,115,80,.45)}
+/* side menu and phone bar */
+html.glass .shell{background:none}
+html.glass .sidenav{background:rgba(255,255,255,.5);border-right:1px solid var(--glass-edge);box-shadow:inset -1px 0 0 rgba(120,92,70,.08);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+html.glass .side-tab.active .side-btn{background:linear-gradient(135deg,rgba(226,112,56,.95),rgba(190,72,28,.95));box-shadow:0 8px 18px -10px rgba(190,72,28,.8),inset 0 1px 0 rgba(255,255,255,.3)}
+html.glass .side-ico{box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)}
+html.glass .fly-item:hover{background:rgba(255,255,255,.6)}
+html.glass .apphead{background:rgba(36,26,21,.78);-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);box-shadow:0 1px 0 rgba(255,255,255,.08)}
+html.glass .fun-tabbar{background:rgba(255,255,255,.62);border:1px solid var(--glass-edge);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%)}
+html.glass .fun-tabbar button.on{background:rgba(255,255,255,.85);box-shadow:0 4px 12px -6px rgba(70,44,24,.35)}
+/* controls */
+html.glass .input,html.glass select.input,html.glass textarea.input{background:rgba(255,255,255,.72);border-color:rgba(120,92,70,.18)}
+html.glass .input:focus{background:#fff}
+html.glass .btn{background:rgba(255,255,255,.66);border-color:rgba(255,255,255,.85);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 2px 8px -4px rgba(70,44,24,.25)}
+html.glass .btn-ghost{background:rgba(255,255,255,.4);border-color:rgba(120,92,70,.18)}
+html.glass .btn-primary{background:linear-gradient(180deg,#3a2b22,#241a15);color:#fff;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 8px 18px -10px rgba(36,26,21,.8)}
+html.glass .btn-brass{background:linear-gradient(180deg,#e2703a,#c2501f);color:#fff;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 8px 18px -10px rgba(194,80,31,.9)}
+html.glass .btn-danger{background:rgba(241,221,213,.78);border-color:rgba(176,84,60,.25)}
+html.glass .chip{background:rgba(255,255,255,.6);border-color:rgba(255,255,255,.85);box-shadow:0 2px 8px -5px rgba(70,44,24,.3)}
+html.glass .chip.on{background:var(--ink);color:#fff;border-color:transparent}
+html.glass .pinpad button{background:rgba(255,255,255,.66);border-color:rgba(255,255,255,.85)}
+html.glass .toast{background:rgba(36,26,21,.86);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+html.glass .toast.bad{background:rgba(158,58,43,.9)} html.glass .toast.ok{background:rgba(94,115,80,.92)}
+/* POS: cards are see-through but not blurred (many on screen) */
+html.glass .prod{background:rgba(255,255,255,.7);border-color:rgba(255,255,255,.9);box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 8px 20px -14px rgba(70,44,24,.35)}
+html.glass .prod .ph.ph-none{background:linear-gradient(160deg,var(--cat-soft,rgba(255,255,255,.4)),rgba(255,255,255,.25))!important}
+html.glass table th{background:transparent}
+html.glass .pay-sum:not(.as-cards) td:last-child,html.glass .pay-sum:not(.as-cards) th:last-child{background:#fbf8f4}
+html.glass .k2-staff{background:rgba(255,255,255,.6)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  html.glass .card,html.glass .modal,html.glass .fun-folder,html.glass .flyout,html.glass .dh-tile,html.glass .sidenav{background:rgba(255,255,255,.9)} }
+@media (prefers-reduced-transparency:reduce){ html.glass .card,html.glass .modal,html.glass .dh-tile,html.glass .sidenav{background:rgba(255,255,255,.94)} }
+
+/* POS buttons in two rows (Dec 2026) */
+@media (min-width:641px){
+  .pos-actions{flex-direction:column;align-items:stretch;gap:10px}
+  .pa-till{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .pa-till .pa-clock{min-width:150px}
+  .pa-till [title="Customer-facing menu"]{margin-left:auto}
+  .pa-tools{display:flex;gap:0;flex-wrap:wrap;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+  .pa-tools>.btn{flex:1 1 150px;border-radius:0;border:0;border-right:1px solid var(--line);box-shadow:none;background:transparent;min-height:50px}
+  .pa-tools>.btn:last-child{border-right:0}
+  html.glass .pa-tools{background:var(--glass);border-color:var(--glass-edge);box-shadow:var(--glass-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+  html.glass .pa-tools>.btn{background:transparent;border-right:1px solid rgba(120,92,70,.12);box-shadow:none}
+  html.glass .pa-tools>.btn:hover{background:rgba(255,255,255,.5)}
+}
+@media (max-width:640px){
+  .pos-actions{grid-template-columns:repeat(6,1fr)!important}
+  .pa-till,.pa-tools{display:contents} .pa-till .pa-clock{grid-column:1/-1;order:-1}
+  .pa-tools>.btn{grid-column:span 2}
+  .pa-tools>.btn:nth-last-child(2):nth-child(3n+1),.pa-tools>.btn:last-child:nth-child(3n+2){grid-column:span 3}
+  .pa-tools>.btn:last-child:nth-child(3n+1){grid-column:1/-1}
+  html.glass .sidenav{background:rgba(252,248,243,.94)}
+  html.glass .side-btn{color:#6f655d}
+  html.glass .cart-bar{background:rgba(36,26,21,.82);-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%)}
+}
+html.glass .modal-foot{background:rgba(252,249,245,.9)}
+/* ============ Home dashboard (Dec 2026) ============ */
+.dh-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:30px}
+.dh-tile{position:relative;border-radius:24px;padding:18px;min-height:150px;display:flex;flex-direction:column;gap:6px;overflow:hidden;
+  background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink);text-align:left;animation:funUp .32s var(--fun-ease) both}
+.dh-tile .dh-hit{position:absolute;inset:0;border:0;background:none;cursor:pointer;border-radius:inherit;z-index:1}
+.dh-tile .dh-hit:focus-visible{outline:2px solid var(--brass);outline-offset:-3px}
+.dh-tile:active{transform:scale(.98)} @media(hover:hover){.dh-tile:hover{transform:translateY(-2px)}} .dh-tile{transition:transform .14s var(--fun-ease)}
+.dh-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.dh-ico{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-size:25px;line-height:1;color:#fff;flex:none;
+  background:linear-gradient(150deg,var(--t1),var(--t2));box-shadow:0 8px 16px -8px var(--t2),inset 0 1px 0 rgba(255,255,255,.35)}
+.dh-ico .di{width:1em;height:1em}
+.dh-badge{min-width:32px;height:32px;padding:0 10px;border-radius:16px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;background:var(--t2);box-shadow:0 6px 14px -8px var(--t2)}
+.dh-t{font-family:var(--disp);font-size:21px;font-weight:600;line-height:1.15;margin-top:14px}
+.dh-s{font-size:13.5px;color:var(--bean);line-height:1.35}
+.dh-more{position:relative;z-index:2;align-self:flex-start;margin-top:auto;border:0;background:rgba(255,255,255,.7);color:var(--t2);font-weight:700;font-size:12.5px;padding:6px 11px;border-radius:999px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(120,92,70,.12)}
+.dh-wide{grid-column:span 2}
+.t-sell{--t1:#ec8a52;--t2:#c64d1e;--t-wash:rgba(236,138,82,.30)} .t-kiosk{--t1:#4fb3a6;--t2:#24756b;--t-wash:rgba(79,179,166,.26)}
+.t-flags{--t1:#eab152;--t2:#b8701a;--t-wash:rgba(234,177,82,.30)} .t-flags.rf-bad{--t1:#e0704f;--t2:#a8341a;--t-wash:rgba(224,112,79,.30)} .t-flags.rf-calm{--t1:#a5ae9f;--t2:#6b7566;--t-wash:rgba(165,174,159,.25)}
+.t-log{--t1:#f0c65f;--t2:#b8820f;--t-wash:rgba(240,198,95,.30)} .t-shop{--t1:#79b765;--t2:#3f7d34;--t-wash:rgba(121,183,101,.26)}
+.t-money{--t1:#6aa6e6;--t2:#3c6fb0;--t-wash:rgba(106,166,230,.24)}
+/* Sell: the one solid tile, so it reads as the main button */
+.dh-tile.t-sell,html.glass .dh-tile.t-sell{color:#fff;background:linear-gradient(135deg,rgba(234,128,70,.93),rgba(192,72,28,.93));border-color:rgba(255,255,255,.4);min-height:178px;justify-content:flex-end}
+.dh-tile.t-sell .dh-top{position:absolute;left:18px;right:18px;top:18px}
+.dh-tile.t-sell .dh-ico{background:rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.dh-tile.t-sell .dh-t{font-size:30px;color:#fff} .dh-tile.t-sell .dh-s{color:rgba(255,255,255,.9);font-size:14.5px}
+.dh-tile.t-sell .dh-shift{position:relative;display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.2);color:#fff}
+.dh-tile.t-sell .dh-shift i{width:8px;height:8px;border-radius:50%;background:#bff0b8;box-shadow:0 0 0 3px rgba(191,240,184,.3)}
+.dh-tile.t-sell .dh-shift.off i{background:#ffd9c6;box-shadow:none}
+/* Money today */
+.dh-fig{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.dh-fig>div{background:rgba(255,255,255,.55);border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.7)}
+.dh-fig b{display:block;font-family:var(--mono);font-size:19px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dh-fig small{display:block;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--bean)}
+.dh-fig em{display:block;font-style:normal;font-size:12px;color:var(--bean);margin-top:2px;line-height:1.3}
+.dh-fig .in b{color:var(--sage)} .dh-fig .out b{color:var(--clay)}
+.dh-week{font-size:12.5px;color:var(--bean);margin-top:8px}
+.dh-tile.t-money{min-height:178px}
+.dh-tile.t-money .dh-t{margin-top:0}
+.dh-tile.t-money .dh-top{margin-bottom:0;align-items:center}
+.dh-tile.t-money .dh-top>div{display:flex;align-items:center;gap:12px}
+html.glass .dh-tile{background:linear-gradient(150deg,var(--t-wash,transparent) 0%,rgba(255,255,255,0) 58%),var(--glass)}
+html.glass .navtoggle{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.18);color:#fff}
+/* glass versions of the app icons */
+html.glass .app-ico .ai-sq{box-shadow:0 10px 20px -12px var(--c2),inset 0 1px 0 rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.18)}
+.fun-hello .dh-date{display:inline-flex;align-items:center;gap:8px}
+@media (max-width:1000px) and (min-width:641px){ .dh-fig b{font-size:16px} }
+@media (max-width:640px){
+  .dh-grid{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:24px}
+  .dh-tile{min-height:136px;padding:14px;border-radius:22px}
+  .dh-ico{width:42px;height:42px;border-radius:14px;font-size:22px}
+  .dh-t{font-size:18px;margin-top:10px} .dh-s{font-size:12.5px}
+  .dh-tile.t-sell{min-height:150px} .dh-tile.t-sell .dh-t{font-size:26px} .dh-tile.t-sell .dh-shift{font-size:12px;padding:5px 10px}
+  .dh-fig{gap:6px} .dh-fig>div{padding:8px 9px} .dh-fig b{font-size:15px} .dh-fig small{font-size:10px;letter-spacing:.04em}
+}
 </style>
 </head>
 <body>
@@ -5282,19 +5416,21 @@ function renderPOS(root){
 
   const openShifts=(State.data.shifts||[]).filter(s=>!s.time_out);
   const mine=myOpenShift();
+  // two tidy rows: the till (clock in/out, red flags, customer menu) and the money tools
   root.append(el("div",{class:"pos-actions"},
-    isOwner()?redFlagsButton():null,
-    el("button",{class:"btn btn-ghost btn-med",onclick:openFloatModal},"💵 Float"),
-    el("button",{class:"btn btn-ghost btn-med",onclick:moneyOutModal},"➖ Money out"),
-    State.has09?el("button",{class:"btn btn-ghost btn-med",onclick:openSwapModal},"🔁 GCash In/Out"):null,
-    State.v>=27?el("button",{class:"btn btn-ghost btn-med",onclick:()=>registerMoveModal()},"🪙 Change money"):null,
-    (State.v>=14&&isOwner()&&(State.data.sales||[]).some(s=>isActiveSale(s)&&s.gcash_status==="waiting"))
-      ? el("button",{class:"btn btn-ghost btn-med",onclick:gcashApproveList},`✅ GCash to check (${(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting").length})`):null,
-    canOwnerView()?el("button",{class:"btn btn-ghost btn-med",id:"ownerViewBtn",title:"Open the owner screens in a new tab. This screen stays signed in.",onclick:openOwnerView},"👁 Owner view"):null,
-    el("span",{class:"pos-actions-gap"}),
-    mine ? el("button",{class:"btn btn-primary btn-med",onclick:()=>clockOut(mine.id,mine.name)},"Clock Out")
-         : el("button",{class:"btn btn-brass btn-med",onclick:clockIn},"Clock In"),
-    el("button",{class:"btn btn-ghost btn-sm",title:"Customer-facing menu",onclick:openCustomerKiosk},"🧋 Customer menu")
+    el("div",{class:"pa-till"},
+      mine ? el("button",{class:"btn btn-primary btn-med pa-clock",onclick:()=>clockOut(mine.id,mine.name)},"Clock Out")
+           : el("button",{class:"btn btn-brass btn-med pa-clock",onclick:clockIn},"Clock In"),
+      isOwner()?redFlagsButton():null,
+      el("button",{class:"btn btn-ghost btn-sm",title:"Customer-facing menu",onclick:openCustomerKiosk},"🧋 Customer menu"),
+      canOwnerView()?el("button",{class:"btn btn-ghost btn-med",id:"ownerViewBtn",title:"Open the owner screens in a new tab. This screen stays signed in.",onclick:openOwnerView},"👁 Owner view"):null),
+    el("div",{class:"pa-tools"},
+      el("button",{class:"btn btn-ghost btn-med",onclick:openFloatModal},"💵 Float"),
+      el("button",{class:"btn btn-ghost btn-med",onclick:moneyOutModal},"➖ Money out"),
+      State.has09?el("button",{class:"btn btn-ghost btn-med",onclick:openSwapModal},"🔁 GCash In/Out"):null,
+      State.v>=27?el("button",{class:"btn btn-ghost btn-med",onclick:()=>registerMoveModal()},"🪙 Change money"):null,
+      (State.v>=14&&isOwner()&&(State.data.sales||[]).some(s=>isActiveSale(s)&&s.gcash_status==="waiting"))
+        ? el("button",{class:"btn btn-ghost btn-med",onclick:gcashApproveList},`✅ GCash to check (${(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting").length})`):null)
   ));
 
   const parkedWrap=el("div",{id:"parkedWrap",style:"margin-bottom:14px"}); root.append(parkedWrap); drawParked(parkedWrap);
@@ -6007,9 +6143,16 @@ function flagHeroFill(t){
   const c=$(".rf-count",t); if(c) c.remove();
   if(n) t.append(el("span",{class:"rf-count"},String(n)));
 }
+function flagTileFill(t){
+  const {n,bad}=flagSummary();
+  t.classList.toggle("rf-calm", !n); t.classList.toggle("rf-bad", bad);
+  const sub=$(".dh-s",t); if(sub) sub.textContent = n ? `${n} thing${n===1?"":"s"} need${n===1?"s":""} a look` : "Nothing needs a look";
+  const b=$(".dh-badge",t); if(b){ b.textContent=String(n); b.classList.toggle("hide",!n); }
+}
 function updateFlagBadges(){
   $$(".rf-btn").forEach(flagBtnFill);
   $$(".fun-hero.h-flags").forEach(flagHeroFill);
+  $$(".dh-tile.t-flags").forEach(flagTileFill);
 }
 
 /* ============================================================
@@ -10420,6 +10563,60 @@ function appIcon(emo, cls, label, onclick, note, locked){
     note?el("span",{class:"ai-n"}, note):null,
     locked?el("span",{class:"pro-tag"},"Pro"):null);
 }
+/* ---------- Home dashboard tiles ---------- */
+function homeBizDay(){ const sh=myOpenShift(); return sh ? shiftDay(sh) : ownerBizDay(new Date()); }
+function homeMoneyToday(){
+  const day=homeBizDay();
+  const sales=(State.data.sales||[]).filter(s=>isActiveSale(s) && saleDay(s)===day);
+  const total=sales.reduce((a,s)=>a+saleNet(s),0), cash=sales.filter(isCashSale).reduce((a,s)=>a+cashPart(s),0), gc=sales.filter(s=>(s.payment_status||"paid")!=="unpaid").reduce((a,s)=>a+gcashPart(s),0);
+  const exps=(State.data.expenses||[]).filter(e=>!isBagDrop(e) && expenseDay(e)===day && String(e.status||"").toLowerCase()!=="rejected");
+  const spent=exps.reduce((a,e)=>a+Number(e.amount||0),0), waiting=exps.filter(e=>String(e.status||"").toLowerCase()==="pending").length;
+  const sh=myOpenShift(); let drawer=null; try{ if(sh) drawer=expectedCashForShift(sh).expected; }catch(_){}
+  const ws=localISO(weekStart()); const week=(State.data.sales||[]).filter(s=>isActiveSale(s)&&saleDay(s)>=ws).reduce((a,s)=>a+saleNet(s),0);
+  return {day, total, cash, gc, count:sales.length, spent, nExp:exps.length, waiting, drawer, shift:sh, week};
+}
+function dhTile(cls, emo, title, sub, fn, opts={}){
+  const t=el("div",{class:"dh-tile "+cls+(opts.wide?" dh-wide":""),style:`animation-delay:${(opts.i||0)*40}ms`});
+  t.append(el("button",{class:"dh-hit",type:"button","aria-label":title,onclick:fn}));
+  const top=el("div",{class:"dh-top"}, el("span",{class:"dh-ico","aria-hidden":"true"},emo));
+  if(opts.badge!==undefined) top.append(el("span",{class:"dh-badge"+(opts.badge?"":" hide")},String(opts.badge||0)));
+  if(opts.topRight) top.append(opts.topRight);
+  t.append(top, el("div",{class:"dh-t"},title), el("div",{class:"dh-s"},sub));
+  if(opts.more) t.append(el("button",{class:"dh-more",type:"button",onclick:opts.more[1]},opts.more[0]));
+  return t;
+}
+function homeDashGrid(){
+  const g=el("div",{class:"dh-grid"}); let i=0;
+  const owner=isOwner(), m=homeMoneyToday();
+  const short=n=>"₱"+Math.round(Number(n)||0).toLocaleString("en-PH");
+  if(canSee(sectById("pos"))){
+    const sh=m.shift, since=sh?new Date(sh.time_in).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}):"";
+    const who=sh?(String(sh.name||"Someone").trim().split(/\s+/)[0]):"";
+    const pill=el("span",{class:"dh-shift"+(sh?"":" off")}, el("i"), sh?`${who} on shift since ${since}`:"Nobody clocked in");
+    g.append(dhTile("t-sell","☕","Sell", m.count?`${m.count} order${m.count===1?"":"s"} so far today`:"Open the till and ring up orders", ()=>openSection("pos"), {wide:true,i:i++,topRight:pill}));
+  }
+  if(owner){
+    const t=el("div",{class:"dh-tile t-money dh-wide",style:`animation-delay:${i++*40}ms`});
+    const open=canSee(sectById("dashboard"))?()=>openSection("dashboard"):()=>openSection("finance");
+    t.append(el("button",{class:"dh-hit",type:"button","aria-label":"Money today",onclick:open}),
+      el("div",{class:"dh-top"}, el("div",{}, el("span",{class:"dh-ico","aria-hidden":"true"},"📊"), el("div",{}, el("div",{class:"dh-t"},"Money today"), el("div",{class:"dh-s"}, `Business day ${fmtDate(m.day+"T12:00:00")}`)))),
+      el("div",{class:"dh-fig"},
+        el("div",{class:"in"}, el("small",{},"Sales"), el("b",{},short(m.total)), el("em",{}, `Cash ${short(m.cash)}`), el("em",{}, `GCash ${short(m.gc)}`)),
+        el("div",{class:"out"}, el("small",{},"Spent"), el("b",{},short(m.spent)), el("em",{}, m.nExp?`${m.nExp} logged`:"Nothing logged"), m.waiting?el("em",{}, `${m.waiting} to approve`):null),
+        el("div",{}, el("small",{},"In the drawer"), el("b",{}, m.drawer==null?"–":short(m.drawer)), el("em",{}, m.shift?"Expected now":"No open shift"))),
+      el("div",{class:"dh-week"}, `This week so far: ${short(m.week)} in sales. Tap for the full summary.`));
+    g.append(t);
+  }
+  if(owner){ const t=dhTile("t-flags","🚩","Red flags","",()=>openRedFlags(),{i:i++,badge:0}); flagTileFill(t); g.append(t); loadFlagAlerts().then(updateFlagBadges); }
+  g.append(dhTile("t-kiosk","🧋","Customer menu","Hand the tablet over so customers can order",()=>openCustomerKiosk(),{i:i++}));
+  if(owner && sectById("quicklog")){
+    g.append(dhTile("t-log","🧾","Expenses", m.nExp?`${m.nExp} logged today${m.waiting?`, ${m.waiting} to approve`:""}`:"Snap a receipt, done in seconds",()=>openSection("quicklog"),
+      {i:i++, more: canSee(sectById("expenses"))?["See the expense log",()=>openSection("expenses")]:null}));
+  }
+  if(canSee(sectById("shopping")) && typeof slHomeCount==="function"){ const n=slHomeCount();
+    g.append(dhTile("t-shop","🛒","Shopping list", n==null?"What to buy this week":n?`${n} thing${n===1?"":"s"} to buy this week`:"Nothing to buy this week",()=>openSection("shopping"),{i:i++})); }
+  return g;
+}
 function renderAppHome(root){
   const wrap=el("div",{class:"fun-home"});
   const name=funFirstName();
@@ -10427,18 +10624,8 @@ function renderAppHome(root){
   wrap.append(el("div",{class:"fun-hello"},
     el("div",{}, el("h1",{}, `${funGreeting()}${name?", "+name:""}!`), el("div",{class:"fun-sub"}, `${day} · ${State.data.settings?.business_name||"Kaha"}`))));
 
-  // big shortcuts
-  const hero=el("div",{class:"fun-hero-row"});
-  const heroTile=(cls,emo,title,sub,fn,i)=>el("button",{class:"fun-hero "+cls,type:"button",style:`animation-delay:${i*40}ms`,onclick:fn},
-    el("span",{class:"fh-emo","aria-hidden":"true"},emo), el("span",{class:"fh-t"},title), el("span",{class:"fh-s"},sub));
-  let hi=0;
-  if(canSee(sectById("pos"))) hero.append(heroTile("h-sell","☕","Sell","Open the till and ring up orders",()=>openSection("pos"),hi++));
-  hero.append(heroTile("h-kiosk","🧋","Customer menu","Hand the tablet over so customers can order",()=>openCustomerKiosk(),hi++));
-  if(isOwner()){ const t=heroTile("h-flags","🚩","Red flags","",()=>openRedFlags(),hi++); flagHeroFill(t); hero.append(t); loadFlagAlerts().then(updateFlagBadges); }
-  if(isOwner() && sectById("quicklog")) hero.append(heroTile("h-log","🧾","Log expense","Snap a receipt, done in seconds",()=>openSection("quicklog"),hi++));
-  if(canSee(sectById("shopping")) && typeof slHomeCount==="function"){ const n=slHomeCount();
-    hero.append(heroTile("h-shop","🛒","Shopping list", n==null?"What to buy this week":n?`${n} thing${n===1?"":"s"} to buy this week`:"Nothing to buy this week",()=>openSection("shopping"),hi++)); }
-  wrap.append(hero);
+  // the dashboard: the main things, same size and lined up, with today's money at a glance
+  wrap.append(homeDashGrid());
 
   // every main tab as an app icon
   wrap.append(el("div",{class:"fun-sec-t"},"Everything else"));
