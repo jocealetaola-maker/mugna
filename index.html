@@ -1327,7 +1327,7 @@ html.glass .inv-stat{background:var(--glass);border-color:var(--glass-edge);box-
 .dh-wide{grid-column:span 2}
 .t-sell{--t1:#ec8a52;--t2:#c64d1e;--t-wash:rgba(236,138,82,.30)} .t-kiosk{--t1:#4fb3a6;--t2:#24756b;--t-wash:rgba(79,179,166,.26)}
 .t-flags{--t1:#eab152;--t2:#b8701a;--t-wash:rgba(234,177,82,.30)} .t-flags.rf-bad{--t1:#e0704f;--t2:#a8341a;--t-wash:rgba(224,112,79,.30)} .t-flags.rf-calm{--t1:#a5ae9f;--t2:#6b7566;--t-wash:rgba(165,174,159,.25)}
-.t-log{--t1:#f0c65f;--t2:#b8820f;--t-wash:rgba(240,198,95,.30)} .t-shop{--t1:#79b765;--t2:#3f7d34;--t-wash:rgba(121,183,101,.26)}
+.t-log{--t1:#f0c65f;--t2:#b8820f;--t-wash:rgba(240,198,95,.30)} .t-shop{--t1:#79b765;--t2:#3f7d34;--t-wash:rgba(121,183,101,.26)} .t-opex{--t1:#c9a46a;--t2:#8a6526;--t-wash:rgba(201,164,106,.28)}
 .t-money{--t1:#6aa6e6;--t2:#3c6fb0;--t-wash:rgba(106,166,230,.24)}
 /* Sell: the one solid tile, so it reads as the main button */
 .dh-tile.t-sell,html.glass .dh-tile.t-sell{color:#fff;background:linear-gradient(135deg,rgba(234,128,70,.93),rgba(192,72,28,.93));border-color:rgba(255,255,255,.4);min-height:178px;justify-content:flex-end}
@@ -11121,6 +11121,12 @@ function homeDashGrid(){
   }
   if(owner && canSee(sectById("shopping")) && typeof slHomeCount==="function"){ const n=slHomeCount();
     g.append(dhTile("t-shop","🛒","Shopping list", n==null?"What to buy this week":n?`${n} thing${n===1?"":"s"} to buy this week`:"Nothing to buy this week",()=>openSection("shopping"),{i:i++})); }
+  if(owner && canSee(sectById("opexplan"))){
+    const plan=opexPlan(), due=opexDueFor(m.day,plan), tgt=opexTargetFor(m.day,plan), left=opexBagTotals(plan).left;
+    const sub = due>0 ? `${short(due)} to put in tonight · ${short(left)} in the bag`
+      : tgt>0 ? `Tonight's bag is done · ${short(left)} in the bag` : `${short(left)} in the bag`;
+    g.append(dhTile("t-opex","👜","OPEX bag", sub, ()=>openSection("opexplan"),{i:i++}));
+  }
   return g;
 }
 function renderAppHome(root){
