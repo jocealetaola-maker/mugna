@@ -177,6 +177,19 @@ a.fb .di{width:22px;height:22px;margin:0}
 .empty{text-align:center;color:var(--bean);padding:40px 16px}
 .empty .di{width:52px;height:52px;color:var(--sun);display:block;margin:0 auto 10px}
 @media (max-width:420px){ .hero h1{font-size:30px} .grid{grid-template-columns:1fr} }
+/* list view: one long card per drink, like the counter's customer menu (Dec 2026) */
+.grid{grid-template-columns:1fr;gap:10px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr auto auto auto 1fr;grid-template-areas:". ft" "nm ft" "alt ft" "desc ft" ". ft";column-gap:22px;row-gap:0;align-items:center;
+  min-height:82px;padding:16px 20px 16px 30px;box-shadow:0 1px 0 rgba(36,26,21,.05),0 10px 22px -18px rgba(36,26,21,.35)}
+.item::before{content:"";position:absolute;left:12px;top:16px;bottom:16px;width:5px;border-radius:999px;background:var(--cat)}
+.item:active{transform:scale(.985)}
+.item .nm{grid-area:nm} .item .alt{grid-area:alt;margin-top:2px} .item .desc{grid-area:desc;max-width:62ch;margin-top:5px}
+.item .ft{grid-area:ft;margin:0;gap:16px}
+@media (max-width:640px){
+  .item{grid-template-rows:none;grid-template-areas:"nm nm" "alt alt" "desc desc" "ft ft";padding:14px 16px 14px 28px}
+  .item::before{left:11px;top:14px;bottom:14px}
+  .item .ft{justify-content:space-between;margin-top:8px}
+}
 </style>
 </head>
 <body>
@@ -293,7 +306,7 @@ function drawMenu(){
         q?el("span",{class:"badge","aria-label":`${q} in your order`},`×${q}`):null,
         el("span",{class:"nm"},nm.name),
         nm.alt?el("span",{class:"alt"},nm.alt):null,
-        el("span",{class:"desc"},d||" "),
+        d?el("span",{class:"desc"},d):null,
         el("span",{class:"ft"}, el("span",{class:"pr"},peso(it.price)), el("span",{class:"add"},ic("plus"),"Add"))));
     });
     app.append(sec);
