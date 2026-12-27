@@ -1808,6 +1808,7 @@ const SECTIONS = [
   {id:"account",       label:"My Account",         render:renderAccount, staff:true},
   {id:"settings",      label:"Settings",           render:renderSettings},
   {id:"phonereminders",label:"Phone reminders",    render:renderPhoneReminders},
+  {id:"phonelog",      label:"iPhone expense widget", render:renderPhoneLog},
   {id:"documents",     label:"Files & Contracts",  render:renderDocuments},
   {id:"help",          label:"How-to Guide",       render:renderHelp, staff:true},
   {id:"notebook",      label:"Notebook / SOPs",    render:renderNotebook, staff:true},
@@ -1824,7 +1825,7 @@ const GROUPS = [
   {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["invcheck","menu","addons","inventory","stockcount","shopping"]},
   {id:"reports", short:"Reports",  name:"Reports",            icon:"chart",   items:["salessummary","finance","analytics","bizhealth","custfeedback"]},
   {id:"account", short:"Account",  name:"My Account",         icon:"user",    items:["account"], bottom:true},
-  {id:"settings", short:"Settings", name:"Settings",           icon:"gear",    items:["settings","phonereminders","documents"], bottom:true},
+  {id:"settings", short:"Settings", name:"Settings",           icon:"gear",    items:["settings","phonereminders","phonelog","documents"], bottom:true},
   {id:"help", short:"Help",     name:"Help",               icon:"help",    items:["help","notebook","support","feedback"], bottom:true},
 ];
 const sectById = id => SECTIONS.find(s=>s.id===id);
@@ -11205,6 +11206,76 @@ function renderPhoneReminders(root){
     drawPhone(); drawOpen(); };
   load();
 }
+
+/* ---------- iPhone expense widget (Dec 28, 2026) ----------
+   An iPhone Shortcut asks the Log expense questions as pop-ups over the Home Screen and saves
+   straight to the expense ledger, through the edge function phone-log-expense.
+   Each person gets their own private key here. Owners' entries are approved, staff entries wait. */
+const PHONE_LOG_URL = SUPABASE_URL + "/functions/v1/phone-log-expense";
+function renderPhoneLog(root){
+  root.innerHTML="";
+  root.append(el("div",{class:"section-head"},el("h2",{},"iPhone expense widget")),
+    el("p",{class:"help",style:"margin:0 2px 14px"},"Log an expense from a widget on the Home Screen. The questions pop up over the Home Screen, no app to open: what you bought, how much, category, how you paid, where, and a receipt photo."));
+  const keysCard=el("div",{class:"card"}), makeCard=el("div",{class:"card",style:"margin-top:14px"}), stepsCard=el("div",{class:"card",style:"margin-top:14px"});
+  root.append(keysCard, makeCard, stepsCard);
+  let keys=null;
+  const load=async()=>{ try{ keys=await rpc("rpc_phone_keys_list",{p_token:ownerTok()}); }catch(e){ keys=null; keysCard.innerHTML=""; keysCard.append(el("h3",{},"Who has a key"), el("p",{class:"muted"},"Couldn't load the keys: "+e.message)); return; } drawKeys(); };
+  const when=t=>t?new Date(t).toLocaleString("en-PH",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+  const drawKeys=()=>{
+    keysCard.innerHTML=""; keysCard.append(el("h3",{},"Who has a key"));
+    if(!keys || !keys.length){ keysCard.append(el("p",{class:"muted"},"Nobody yet. Make a key below for each person.")); return; }
+    keys.forEach(k=>keysCard.append(el("div",{style:"display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line,#e6dfd3)"},
+      el("div",{}, el("strong",{},k.name), el("div",{class:"help"}, `${k.kind==="staff"?"Staff, entries wait for approval":"Owner"} · made ${when(k.created_at)}${k.last_used_at?` · last used ${when(k.last_used_at)}`:" · not used yet"}`)),
+      el("button",{class:"btn btn-ghost btn-sm",type:"button",onclick:async ev=>{
+        if(!confirm(`Stop ${k.name}'s key? Their widget stops working until you make a new one.`)) return;
+        ev.target.disabled=true; try{ await rpc("rpc_phone_key_revoke",{p_token:ownerTok(),p_id:k.id}); toast("Key stopped","ok"); load(); }catch(e){ toast(e.message,"bad"); ev.target.disabled=false; } }},"Stop key"))));
+  };
+  const drawMake=()=>{
+    makeCard.innerHTML=""; makeCard.append(el("h3",{},"Make a key"));
+    const people=[...activePartners().map(p=>({v:"p:"+p.id, label:`${p.name} (owner)`})),
+                  ...(State.data.staff_roster||[]).filter(s=>s.active!==false).map(s=>({v:"s:"+s.id, label:`${s.name} (staff)`}))];
+    const who=el("select",{class:"input"}, ...people.map(p=>el("option",{value:p.v},p.label)));
+    const name=el("input",{class:"input",placeholder:"e.g. Bryan",maxlength:"40"});
+    const nameRow=field("Name on the entries", name, "Shows in the expense ledger, like Gas for the motor (Bryan · phone).");
+    const sync=()=>{ const staff=who.value.startsWith("s:"); nameRow.style.display=staff?"none":""; };
+    who.addEventListener("change",sync); sync();
+    const out=el("div",{});
+    makeCard.append(field("Who is it for?", who), nameRow,
+      el("button",{class:"btn btn-brass",type:"button",onclick:async ev=>{
+        const [t,id]=who.value.split(":"); if(t==="p" && !name.value.trim()) return toast("Type the person's name","bad");
+        ev.target.disabled=true;
+        try{
+          const r=await rpc("rpc_phone_key_make",{p_token:ownerTok(), p_name:t==="p"?name.value.trim():"", p_partner:t==="p"?id:null, p_staff:t==="s"?id:null});
+          out.innerHTML="";
+          const box=el("input",{class:"input",readonly:"",value:r.key,style:"font-family:'Spline Sans Mono',monospace;font-size:13px"});
+          out.append(el("div",{class:"notice",style:"margin-top:12px"},
+            el("p",{style:"margin:0 0 8px"},el("strong",{},`${r.name}'s key`),". It shows only once. Copy it on their phone when the shortcut asks for it. Don't send it in a group chat: anyone with it can log expenses as them."),
+            box, el("div",{class:"kbar",style:"margin-top:8px"},
+              el("button",{class:"btn btn-ghost btn-sm",type:"button",onclick:()=>{ try{ navigator.clipboard.writeText(r.key); toast("Key copied","ok"); }catch(_){ box.select(); toast("Select the key and copy it","bad"); } }},"Copy key"))));
+          toast("Key made","ok"); load();
+        }catch(e){ toast(e.message,"bad"); }
+        ev.target.disabled=false;
+      }},"Make the key"),
+      el("p",{class:"help"},"Making a new key for someone stops their old one."), out);
+  };
+  stepsCard.append(el("h3",{},"Make the shortcut (once, on one iPhone)"),
+    el("p",{},"Build it once, then share it to the others from the Shortcuts app. Each person pastes their own key when they add it."),
+    el("ol",{},
+      el("li",{},"Open the Shortcuts app, tap +, and name the shortcut Log expense."),
+      el("li",{},"Add Text. Leave it empty. Then tap the shortcut's name at the top, Settings (the i button), and add an Import Question for that Text: Paste your key from the café app."),
+      el("li",{},"Add Get Contents of URL. URL: ", el("code",{},PHONE_LOG_URL), ". Method POST. Headers: x-log-key = the Text. Request Body: Form, with op = setup."),
+      el("li",{},"Add Ask for Input: Text, prompt What did you buy?"),
+      el("li",{},"Add Ask for Input: Number, prompt How much? (₱)"),
+      el("li",{},"Add Get Dictionary Value: categories, from Contents of URL. Then Choose from List, prompt Which kind of expense?"),
+      el("li",{},"Add Get Dictionary Value: paid, from Contents of URL. Then Choose from List, prompt What did you pay with?"),
+      el("li",{},"Add Ask for Input: Text, prompt Where did you buy it? (it can be left empty)."),
+      el("li",{},"Add Choose from Menu with two options: Take a photo and No receipt. Under Take a photo add Take Photo. Leave No receipt empty."),
+      el("li",{},"Add Get Contents of URL again, same URL and header, Method POST, Request Body Form: op = save, what = the first answer, amount = the second, category = the first Chosen Item, paid = the second Chosen Item, supplier = the third answer, photo = Menu Result (type File)."),
+      el("li",{},"Add Get Dictionary Value: reply, from that Contents of URL. Then Show Notification with the Dictionary Value."),
+      el("li",{},"On the Home Screen, hold an empty spot, tap Edit, Add Widget, Shortcuts, and pick Log expense.")),
+    el("p",{class:"help"},"To share it: in Shortcuts, hold Log expense, Share, Copy iCloud Link, and send it to Bryan or Lorenz. When they add it, it asks for their key. The key stays on their phone, it isn't in the link."));
+  drawMake(); load();
+}
 /* iPhone Reminders app: hands the reminder to Bryan's "Cafe Reminders" shortcut, one to-do per line. */
 const IOS_SHORTCUT="Cafe Reminders";
 function nagReminderLines(g){
@@ -11241,7 +11312,7 @@ window.addEventListener("load", ()=>setTimeout(()=>{ try{ checkNagLink(); }catch
 const SECTION_EMO = { apphome:"🏠", dashboard:"📊", quicklog:"🧾", pos:"☕", debt:"📓", reconciliation:"🧮", salessummary:"🗓️", finance:"⚖️",
   opexplan:"👜", expenses:"📒", balancesheet:"🏦", books:"💼", gcashcheck:"📱", profit:"🤝", myweek:"📅", shifts:"⏱️",
   staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", invcheck:"📋", stockcount:"🔢", shopping:"🛒", analytics:"📈", bizhealth:"❤️", custfeedback:"⭐",
-  account:"🙂", settings:"⚙️", phonereminders:"🔔", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
+  account:"🙂", settings:"⚙️", phonereminders:"🔔", phonelog:"📲", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
 
 function funGreeting(){
   const h=new Date().getHours();
