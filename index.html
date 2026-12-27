@@ -1130,6 +1130,52 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .empty .big .di{opacity:.75}
 .fun-tabbar button .tb-e .di{width:1em;height:1em}
 .fun-tabbar button.on .tb-e{color:var(--terra,#c2461b)}
+/* parked orders as tickets */
+.pk-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 8px}
+.pk-bar strong{display:inline-flex;align-items:center;gap:6px;font-size:15px}
+.pk-bar strong .di{width:18px;height:18px;margin:0;color:var(--bean)}
+.pk-bar .muted{font-size:13px;flex:1}
+.pk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;align-items:start;margin-bottom:6px}
+.pk-ticket{--pkc:var(--bean-soft);display:flex;flex-direction:column;gap:7px;padding:17px 14px 12px;position:relative;overflow:hidden}
+.pk-ticket::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:var(--pkc)}
+.pk-ticket.waiting{--pkc:var(--warn)}
+.pk-ticket.late{--pkc:var(--bad)}
+.pk-ticket.done{--pkc:var(--sage);background:linear-gradient(180deg,rgba(231,238,222,.85),rgba(255,253,248,.7))}
+@media (max-width:700px){
+  .pk-grid{grid-auto-flow:column;grid-auto-columns:86%;grid-template-columns:none;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+  .pk-ticket{scroll-snap-align:start}
+  .pk-bar .muted{order:3;flex-basis:100%}
+  .pk-bar strong{flex:1}
+}
+.pk-top{display:flex;align-items:baseline;gap:8px}
+.pk-num{font-size:12px;font-weight:700;background:var(--ink);color:#fff;border-radius:8px;padding:2px 7px}
+.pk-name{font-size:16px;line-height:1.2;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pk-amt{font-weight:700;font-size:15px}
+.pk-meta,.pk-note{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;color:var(--bean)}
+.pk-meta .di,.pk-note .di{flex:none;width:15px;height:15px;margin:1px 0 0}
+.pk-ticket.waiting .pk-meta{color:var(--warn)} .pk-ticket.late .pk-meta{color:var(--bad);font-weight:600}
+.pk-note{color:var(--ink);background:rgba(211,94,42,.08);border-radius:8px;padding:5px 7px}
+.pk-tear{border-top:2px dashed var(--line);margin:2px -14px}
+.pk-lines{display:flex;flex-direction:column;gap:4px}
+.pk-line{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:rgba(255,255,255,.55);border:1px solid var(--line-soft);border-radius:10px;padding:9px 10px;font:inherit;color:inherit;cursor:pointer;min-height:46px}
+.pk-line:active{transform:scale(.985)}
+.pk-box{flex:none;width:24px;height:24px;border:2px solid var(--bean-soft);border-radius:7px;display:grid;place-items:center;background:#fff}
+.pk-box .di{width:18px;height:18px;margin:0;color:#fff}
+.pk-line.part .pk-box{border-color:var(--warn);background:rgba(185,126,42,.15)}
+.pk-line.made{background:rgba(231,238,222,.7)}
+.pk-line.made .pk-box{background:var(--sage);border-color:var(--sage)}
+.pk-line.made .pk-item{text-decoration:line-through;text-decoration-color:rgba(36,26,21,.35);color:var(--bean)}
+.pk-what{display:flex;flex-direction:column;min-width:0;flex:1}
+.pk-item{font-weight:600;font-size:14.5px;line-height:1.25}
+.pk-free{font-weight:500;color:var(--sage)}
+.pk-add{font-size:12.5px;color:var(--bean);margin-top:2px}
+.pk-count{font-size:13px;font-weight:700;color:var(--bean)}
+.pk-prog{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--bean)}
+.pk-track{flex:1;height:6px;border-radius:99px;background:var(--line-soft);overflow:hidden}
+.pk-track i{display:block;height:100%;background:var(--sage);border-radius:99px;transition:width .25s}
+.pk-ticket.done .pk-prog span{color:var(--sage);font-weight:700}
+.pk-acts{display:flex;gap:8px;flex-wrap:wrap}
+.pk-acts .btn:first-child{flex:1}
 /* online orders on Sell, and the new-order banner */
 .oo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-bottom:6px;align-items:start}
 .oo-card{display:flex;flex-direction:column;gap:8px;border-left:5px solid var(--sage)}
@@ -2465,15 +2511,88 @@ function drawParked(wrap){
     wrap.append(grid);
   }
   if(!rows.length)return;
-  wrap.append(el("div",{class:"help",style:"margin:10px 0 6px"},"Parked orders — tap to resume"));
-  const strip=el("div",{class:"kbar"});
-  rows.forEach(p=>{
-    const tot=parkedTotal(p);
-    strip.append(el("div",{class:"chip",style:"gap:8px"},
-      el("span",{onclick:canWrite()?()=>resumeParked(p):null,style:canWrite()?"cursor:pointer":""}, `${p.label||"Order"} · ${peso(tot)}`),
-      canWrite()?el("button",{class:"iconbtn",style:"padding:1px 6px",title:"Discard",onclick:()=>confirmDel(p.label||"this parked order",async()=>{await del("parked_orders",p.id);await refresh("parked_orders");drawParked(wrap);})},"✕"):null));
+  drawParkedTickets(wrap, rows);
+}
+
+/* Parked orders as tickets: every order shows what's in it, and staff tick each drink as it's made.
+   The ticks live in the order's own items (items[i].made), so other devices see them on the next sync. */
+const PK_LOCAL={};            // id -> items, while a tick is being saved
+const PK_HIDE_KEY="buhat_parked_hidden";
+function pkMade(li){ return Math.max(0,Math.min(Number(li.qty)||1, Number(li.made)||0)); }
+function pkCleanNote(n){ return String(n||"").replace(/\s*\(Parked by [^)]*\)/g,"").trim(); }
+function pkParkedBy(n){ const m=String(n||"").match(/\(Parked by ([^)]*)\)/g); return m?m[m.length-1].replace(/^\(Parked by |\)$/g,""):""; }
+function pkAge(iso){
+  const min=Math.max(0,Math.floor((Date.now()-new Date(iso).getTime())/60000));
+  if(min<1) return "just now"; if(min<60) return `${min} min ago`;
+  const h=Math.floor(min/60); if(h<24) return `${h} h ${min%60} min ago`;
+  const d=Math.floor(h/24); return `${d} day${d>1?"s":""} ago`;
+}
+function drawParkedTickets(wrap, rows){
+  rows=[...rows].sort((a,b)=>String(a.created_at||"").localeCompare(String(b.created_at||"")));
+  const dIc=n=>window.DrawnIcons?DrawnIcons.icon(n):document.createTextNode("");
+  let hidden=false; try{ hidden=localStorage.getItem(PK_HIDE_KEY)==="1"; }catch(_){}
+  const toMake=rows.reduce((t,p)=>t+(PK_LOCAL[p.id]||p.items||[]).reduce((a,li)=>a+(Number(li.qty)||1)-pkMade(li),0),0);
+  wrap.append(el("div",{class:"pk-bar"},
+    el("strong",{},dIc("receipt"),`Parked orders (${rows.length})`),
+    el("span",{class:"muted"}, toMake?`${toMake} item${toMake>1?"s":""} still to make · oldest first`:"Everything is made · oldest first"),
+    el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{ try{ localStorage.setItem(PK_HIDE_KEY,hidden?"0":"1"); }catch(_){} wrap.innerHTML=""; drawParked(wrap); }}, hidden?"Show tickets":"Hide tickets")));
+  if(hidden) return;
+  const grid=el("div",{class:"pk-grid"});
+  rows.forEach((p,n)=>{
+    const items=PK_LOCAL[p.id]||p.items||[];
+    const total=items.reduce((t,li)=>t+(Number(li.qty)||1),0), made=items.reduce((t,li)=>t+pkMade(li),0);
+    const allDone=total>0&&made>=total;
+    const mins=p.created_at?(Date.now()-new Date(p.created_at).getTime())/60000:0;
+    const age=allDone?"":(mins>=30?" late":mins>=15?" waiting":"");
+    const t=p.created_at?new Date(p.created_at).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}):"";
+    const by=pkParkedBy(p.note), note=pkCleanNote(p.note);
+    const lines=el("div",{class:"pk-lines"});
+    items.forEach((li,idx)=>{
+      const q=Number(li.qty)||1, m=pkMade(li), full=m>=q;
+      lines.append(el("button",{class:"pk-line"+(full?" made":m?" part":""),type:"button",
+          title:full?"Tap to untick":"Tap when it's made",
+          onclick:canWrite()?()=>pkTick(p,idx,wrap):null},
+        el("span",{class:"pk-box"}, full?dIc("check"):null),
+        el("span",{class:"pk-what"},
+          el("span",{class:"pk-item"}, `${q}× ${li.name}`, li.free?el("span",{class:"pk-free"}," · free"):null),
+          (li.addons||[]).length?el("span",{class:"pk-add"}, li.addons.map(a=>"+ "+a.name).join("  ")):null),
+        q>1?el("span",{class:"pk-count mono"},`${m}/${q}`):null));
+    });
+    grid.append(el("div",{class:"card pk-ticket"+(allDone?" done":"")+age},
+      el("div",{class:"pk-top"}, el("span",{class:"pk-num mono"},`#${n+1}`), el("strong",{class:"pk-name"},p.label||"Order"),
+        el("span",{class:"pk-amt mono"},peso(parkedTotal(p)))),
+      el("div",{class:"pk-meta"}, dIc("clock"), el("span",{}, [t&&`Parked ${t}`, p.created_at&&pkAge(p.created_at), by&&`by ${by}`].filter(Boolean).join(" · "))),
+      note?el("div",{class:"pk-note"}, dIc("notes"), el("span",{},note)):null,
+      el("div",{class:"pk-tear"}),
+      lines,
+      el("div",{class:"pk-prog"}, el("div",{class:"pk-track"}, el("i",{style:`width:${total?Math.round(made/total*100):0}%`})),
+        el("span",{}, allDone?"All made, ready to pay":`${made} of ${total} made`)),
+      canWrite()?el("div",{class:"pk-acts"},
+        el("button",{class:"btn btn-sm "+(allDone?"btn-brass":"btn-ghost"),onclick:()=>resumeParked(p)},"Complete and pay"),
+        el("button",{class:"btn btn-ghost btn-sm",onclick:()=>confirmDel(p.label||"this parked order",async()=>{await del("parked_orders",p.id);delete PK_LOCAL[p.id];await refresh("parked_orders");drawParked(wrap);})},"Remove")):null));
   });
-  wrap.append(strip);
+  wrap.append(grid);
+}
+async function pkTick(p, idx, wrap){
+  const items=JSON.parse(JSON.stringify(PK_LOCAL[p.id]||p.items||[]));
+  const li=items[idx]; if(!li) return;
+  const q=Number(li.qty)||1, m=pkMade(li), next=m>=q?0:m+1;
+  li.made=next; PK_LOCAL[p.id]=items; wrap.innerHTML=""; drawParked(wrap);
+  try{
+    // read the order fresh so two phones ticking the same order don't undo each other
+    const {data,error}=await sb.from("parked_orders").select("items").eq("id",p.id).maybeSingle();
+    if(error) throw error;
+    if(!data){ delete PK_LOCAL[p.id]; toast("This order was already rung up or removed","bad"); await refresh("parked_orders"); wrap.innerHTML=""; drawParked(wrap); return; }
+    const fresh=Array.isArray(data.items)?data.items:[];
+    const at=(fresh[idx]&&fresh[idx].name===li.name)?idx:fresh.findIndex(x=>x.name===li.name&&x.menu_id===li.menu_id);
+    if(at<0) throw new Error("This order changed on another device");
+    fresh[at]={...fresh[at], made:next};
+    PK_LOCAL[p.id]=fresh;
+    await upd("parked_orders",p.id,{items:fresh});
+    await refresh("parked_orders");
+    delete PK_LOCAL[p.id];
+  }catch(e){ delete PK_LOCAL[p.id]; toast("Couldn't save the tick: "+e.message,"bad"); try{ await refresh("parked_orders"); }catch(_){} }
+  if(document.body.contains(wrap)){ wrap.innerHTML=""; drawParked(wrap); }
 }
 
 /* new online orders: a sound and a banner on this device */
@@ -7333,6 +7452,7 @@ function menuCategories(){ return orderedCats([...new Set(State.data.menu.map(m=
 /* Parked orders keep their add-ons */
 async function parkOrder(){
   const items=cartToItems(); if(!items.length) return;
+  Object.values(CART).forEach((c,i)=>{ if(items[i]&&Number(c.made)>0) items[i].made=Math.min(Number(c.made),items[i].qty); });
   const label=(CART_NAME.trim()||(prompt("Name this order (e.g. Table 2, Anna):","")||"Order").trim()||"Order");
   try{
     await ins("parked_orders",{label, ...(State.v>=28&&CART_NAME.trim()?{customer_name:CART_NAME.trim()}:{}), items, discount:CART_DISC||0, tip:CART_TIP||0, payment_method:CART_PAY, note:`${CART_NOTE||""} (Parked by ${State.currentUser.name})`});
@@ -7344,9 +7464,9 @@ function resumeParked(p){
   (p.items||[]).forEach((li,idx)=>{
     const mi=State.data.menu.find(m=>m.id===li.menu_id)||State.data.menu.find(m=>m.name===li.name)||{id:li.menu_id,name:li.name,price:li.price};
     const key=`${mi.id}_${Date.now()}_${idx}`;
-    CART[key]={key,item:mi,qty:li.qty,addons:(li.addons||[]).map(a=>a.id).filter(id=>addonById(id))};
+    CART[key]={key,item:mi,qty:li.qty,addons:(li.addons||[]).map(a=>a.id).filter(id=>addonById(id)),...(Number(li.made)>0?{made:Number(li.made)}:{})};
   });
-  CART_DISC=Number(p.discount||0); CART_TIP=Number(p.tip||0); CART_PAY=p.payment_method||"Cash"; CART_NOTE=p.note||""; CART_NAME=p.customer_name||(p.label&&p.label!=="Order"?p.label:"");
+  CART_DISC=Number(p.discount||0); CART_TIP=Number(p.tip||0); CART_PAY=p.payment_method||"Cash"; CART_NOTE=pkCleanNote(p.note); CART_NAME=p.customer_name||(p.label&&p.label!=="Order"?p.label:"");
   del("parked_orders",p.id).then(()=>refresh("parked_orders").then(()=>{const pw=$("#parkedWrap"); if(pw) drawParked(pw);}));
   drawCart(); toast("Order resumed","ok");
 }
