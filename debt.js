@@ -178,7 +178,7 @@ async function settleOne(s, method, ref){
 /* ---------- Closing: decide every parked order before counting ---------- */
 // resolves true when nothing is left (or only online orders kept for a later pickup), false when cancelled
 function parkedGate(title){
-  const left=()=>(State.data.parked_orders||[]).filter(p=>!PARK_KEPT.has(p.id));
+  const left=()=>(State.data.parked_orders||[]).filter(p=>!PARK_KEPT.has(p.id) && !(typeof isTabTicket==="function" && isTabTicket(p)));
   return new Promise(async resolve=>{
     try{ await refresh("parked_orders"); }catch(_){}
     if(!left().length) return resolve(true);

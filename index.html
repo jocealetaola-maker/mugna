@@ -2524,7 +2524,7 @@ function drawParked(wrap){
   wrap.innerHTML="";
   const all=State.data.parked_orders||[];
   const online=all.filter(isOnlineOrder).sort((a,b)=>String(a.created_at||"").localeCompare(String(b.created_at||"")));
-  const rows=all.filter(p=>!isOnlineOrder(p));
+  const rows=all.filter(p=>!isOnlineOrder(p) && !isTabTicket(p));   // tab orders show only in the Tabs row, not as tickets
   const dIc=n=>window.DrawnIcons?DrawnIcons.icon(n):document.createTextNode("");
   if(online.length){
     wrap.append(el("div",{class:"help",style:"margin-bottom:6px"},`Online orders (${online.length}) · oldest first`));
