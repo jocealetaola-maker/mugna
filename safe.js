@@ -189,3 +189,13 @@ function safeOpeningCount(name, handed){
         }},"Save count")]});
   }catch(_){}
 }
+(function(){
+  if(typeof document==="undefined" || document.getElementById("pms-css")) return;
+  const st=document.createElement("style"); st.id="pms-css";
+  st.textContent=`.pms-list{display:flex;flex-direction:column;gap:8px}
+.pms-row{display:flex;gap:12px;align-items:center;text-align:left;width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(0,0,0,.08);background:rgba(255,255,255,.6);cursor:pointer;font:inherit;color:inherit}
+.pms-row:hover{background:rgba(184,149,91,.12)}
+.pms-ico{font-size:22px;display:inline-flex;width:36px;justify-content:center}
+.pms-t{display:flex;flex-direction:column;gap:2px}`;
+  document.head.appendChild(st);
+})();

@@ -2623,14 +2623,33 @@ const PK_KEEP_KEY="buhat_keep_ticket";
 function isPaidTicket(p){ return /\[(PAID|TAB) [^\]]*\]/.test(String(p&&p.note||"")); }   // the sale is saved: only the ticket is left
 function isTabTicket(p){ return /\[TAB [^\]]*\]/.test(String(p&&p.note||"")); }      // saved on someone's tab, still being made
 function pkKeepDefault(){ try{ return localStorage.getItem(PK_KEEP_KEY)==="1"; }catch(_){ return false; } }
+/* Change money on the cash payment screen (Cel, Dec 28): when the drawer has no change and someone gives it from their
+   own money, they tick it right here. Saved the same as Sell → Cash → Change money (the café owes it back, the count expects it). */
+function payChangeMoneyBox(changeDue){
+  if(State.v<27) return null;
+  const cb=el("input",{type:"checkbox"});
+  const amt=el("input",{class:"input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ of your own money"});
+  const names=[...new Set([State.currentUser.name,...(State.data.staff_roster||[]).map(s=>s.name)])].filter(Boolean);
+  const who=el("select",{class:"input"},...names.map(n=>el("option",{value:n,selected:n===State.currentUser.name},n)));
+  const more=el("div",{class:"form-row",style:"margin-top:8px;display:none"}, field("Own money used for change",amt), field("Whose money",who));
+  const sync=()=>{ if(cb.checked && !amt.dataset.touched){ const c=changeDue(); amt.value=c>0?c.toFixed(2):""; } };
+  amt.addEventListener("input",()=>{ amt.dataset.touched="1"; });
+  cb.addEventListener("change",()=>{ more.style.display=cb.checked?"":"none"; sync(); });
+  const box=el("div",{class:"pk-keep"}, el("label",{class:"check",style:"margin:0"}, cb, " I gave change from my own money"), more);
+  return {box, sync, get:()=>{ if(!cb.checked) return null; const v=parseFloat(amt.value);
+    if(!(v>0)) return {error:"Type how much of your own money you used for change"}; return {amount:Math.round(v*100)/100, who:who.value}; }};
+}
+async function payChangeMoneySave(cm){
+  try{ await rpc("rpc_register_move",{p_token:anyTok(),p_kind:"in",p_amount:cm.amount,p_note:"Change for a customer, logged at payment",p_who:cm.who});
+       await refresh("register_moves"); toast(`Sale saved · ${peso(cm.amount)} of ${cm.who}'s money logged as change money`,"ok"); }
+  catch(e){ toast("Sale saved, but the change money wasn't: "+e.message+". Log it in Sell → Cash → Change money.","bad"); }
+}
 /* "Still making it" box on the payment screen: the sale is saved as usual, and a Paid ticket stays on Sell until it's handed over */
+/* Every paid order goes to the order tickets until it's handed over (Cel, Dec 28: "regardless if paid or not no need to have a checkbox") */
 function pkKeepBox(){
-  const cb=el("input",{type:"checkbox"}); cb.checked=pkKeepDefault();
   const nm=el("input",{class:"input",placeholder:"Name to call out (optional)",maxLength:40,value:CART_NAME||""});
-  const nmWrap=el("div",{style:"margin-top:8px"+(cb.checked?"":";display:none")}, nm);
-  cb.addEventListener("change",()=>{ nmWrap.style.display=cb.checked?"":"none"; try{ localStorage.setItem(PK_KEEP_KEY,cb.checked?"1":"0"); }catch(_){} });
-  const box=el("div",{class:"pk-keep"}, el("label",{class:"check",style:"margin:0"}, cb, " Still making it: keep a Paid ticket on Sell until it's handed over"), nmWrap);
-  return {box, get:()=>cb.checked?{name:(nm.value||"").trim()}:null};
+  const box=el("div",{class:"pk-keep"}, el("div",{class:"muted",style:"font-size:13px;margin-bottom:6px"},"The order goes to the tickets on Sell until it's handed over."), nm);
+  return {box, get:()=>({name:(nm.value||"").trim()})};
 }
 async function pkSavePaidTicket(sale, items, keep){
   const label=keep.name||CART_NAME.trim()||("Paid "+new Date().toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}));
@@ -5282,7 +5301,7 @@ function closingHandoff({day, counted, shiftId, name}){
           : field("Keep in the Safe",safe,isOwner()?"Still the café's money.":"Still the café's money. An owner confirms it."),
         el("div",{class:"form-row"}, field("Handed to an owner",own), field("Who",who)),
         cafeHasBank()?field("Deposited to the bank",bank):null,
-        left, fillRest,
+        left,
         el("div",{class:"tear",style:"margin:14px 0"}),
         field("Café GCash balance now", gBal, "Open the café GCash app and type the balance you see."), gOut,
         el("label",{class:"check-row",style:"margin-top:6px"}, noG, el("span",{},"I can't see the café GCash"))),
@@ -5329,13 +5348,33 @@ function closingHandoff({day, counted, shiftId, name}){
   });
 }
 
+/* ---------- Sell: everything about the drawer cash under "Cash", everything about GCash under "GCash" (Cel, Dec 28) ---------- */
+function posMoneySheet(which){
+  const isCash=which!=="gcash";
+  const row=(emo,title,sub,fn)=>el("button",{class:"pms-row",type:"button",onclick:()=>{ back.remove(); fn(); }},
+    el("span",{class:"pms-ico","aria-hidden":"true"},emo), el("span",{class:"pms-t"}, el("b",{},title), el("small",{class:"muted"},sub)));
+  const safeOk=typeof safeMoveModal==="function"&&State.acct.installed&&State.acct.start_date;
+  const waitingG=(State.v>=14&&isOwner())?(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting").length:0;
+  const rows = isCash ? [
+      row("💵","Float","Starting cash in the drawer for the day",openFloatModal),
+      row("➖","Money out","Paid for something, an owner took cash, and more",()=>moneyOutModal(null,{from:"Cash"})),
+      safeOk?row("🔒","Transfer to Safe","An owner moves cash from the drawer to the Safe",()=>safeMoveModal("in")):null,
+      State.v>=27?row("🪙","Change money","You added your own money so there's change, or took it back",()=>registerMoveModal()):null ]
+    : [
+      State.has09?row("🔁","GCash cash-in / cash-out","A customer swaps cash and GCash at the counter",openSwapModal):null,
+      row("➖","Money out","Paid for something with GCash, or an owner took GCash",()=>moneyOutModal(null,{from:"GCash"})),
+      waitingG?row("✅",`GCash to check (${waitingG})`,"Payments waiting for an owner to confirm",gcashApproveList):null ];
+  const back=openModal({title:isCash?"Cash":"GCash", body:el("div",{class:"pms-list"}, ...rows.filter(Boolean)),
+    footer:bk=>[el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Close")]});
+}
+
 /* ---------- Money out: every peso that leaves needs a reason ---------- */
-function moneyOutModal(preset){
-  const kinds=[["expense","🧾 Paid for something"],["owner","👤 An owner took it"],...(isOwner()&&typeof safeMoveModal==="function"?[["safe","🔒 Put in the Safe"]]:[]),...(cafeHasBank()?[["bank","🏦 Put in the bank"]]:[]),["swap","🔁 Customer GCash cash-in / out"],["change","🪙 Took back my change money"]];
+function moneyOutModal(preset, opts={}){
+  const kinds=[["expense","🧾 Paid for something"],["owner","👤 An owner took it"],...(isOwner()&&opts.from!=="GCash"&&typeof safeMoveModal==="function"?[["safe","🔒 Put in the Safe"]]:[]),...(cafeHasBank()?[["bank","🏦 Put in the bank"]]:[]),...(opts.from?[]:[["swap","🔁 Customer GCash cash-in / out"],["change","🪙 Took back my change money"]])];
   let kind=preset||"expense";
   const seg=el("div",{class:"seg",style:"margin-bottom:12px;flex-wrap:wrap"});
   const amt=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ amount"});
-  const from=el("select",{class:"input"}, ...[["Cash","Cash register"],["GCash","GCash"]].map(([v,l])=>el("option",{value:v},l)));
+  const from=el("select",{class:"input"}, ...[["Cash","Cash register"],["GCash","GCash"]].filter(([v])=>!opts.from||v===opts.from).map(([v,l])=>el("option",{value:v},l)));
   const ownerNames=[...new Set([...activePartners().map(p=>p.name).filter(Boolean), ...(isOwner()?[State.currentUser.name]:[])])];
   const who=ownerNames.length ? el("select",{class:"input"}, ...ownerNames.map(n=>el("option",{value:n},n))) : el("input",{class:"input",placeholder:"Who took it?"});
   const why=el("input",{class:"input",placeholder:"What for? e.g. rent, grocery run"});
@@ -5874,11 +5913,8 @@ function renderPOS(root){
       el("button",{class:"btn btn-ghost btn-sm",title:"Customer-facing menu",onclick:openCustomerKiosk},"🧋 Customer menu"),
       canOwnerView()?el("button",{class:"btn btn-ghost btn-med",id:"ownerViewBtn",title:"Open the owner screens in a new tab. This screen stays signed in.",onclick:openOwnerView},"👁 Owner view"):null),
     el("div",{class:"pa-tools"},
-      el("button",{class:"btn btn-ghost btn-med",onclick:openFloatModal},"💵 Float"),
-      el("button",{class:"btn btn-ghost btn-med",onclick:moneyOutModal},"➖ Money out"),
-      typeof safeMoveModal==="function"&&State.acct.installed&&State.acct.start_date?el("button",{class:"btn btn-ghost btn-med",title:"An owner moves cash from the register to the Safe",onclick:()=>safeMoveModal("in")},"🔒 Transfer to Safe"):null,
-      State.has09?el("button",{class:"btn btn-ghost btn-med",onclick:openSwapModal},"🔁 GCash In/Out"):null,
-      State.v>=27?el("button",{class:"btn btn-ghost btn-med",onclick:()=>registerMoveModal()},"🪙 Change money"):null,
+      el("button",{class:"btn btn-ghost btn-med",title:"Float, money out, Transfer to Safe, change money",onclick:()=>posMoneySheet("cash")},"💵 Cash"),
+      el("button",{class:"btn btn-ghost btn-med",title:"GCash cash-in / cash-out, money out",onclick:()=>posMoneySheet("gcash")},"📱 GCash"),
       canWrite()?el("button",{class:"btn btn-ghost btn-med",title:"Change tonight's online order hours",onclick:todayHoursModal},"🕒 "+ooHoursLabel()):null,
       (State.v>=14&&isOwner()&&(State.data.sales||[]).some(s=>isActiveSale(s)&&s.gcash_status==="waiting"))
         ? el("button",{class:"btn btn-ghost btn-med",onclick:gcashApproveList},`✅ GCash to check (${(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting").length})`):null)
@@ -6012,7 +6048,7 @@ function lfGuardOr(next){ return typeof lfGuard==="function" ? lfGuard(next) : n
 function cartTotal(){ return Math.round((cartSubtotal()-calculatedDiscount()+(CART_TIP||0))*100)/100; }
 
 function openPayModal(){
-  if(Object.values(CART).some(l=>l.free) && cartTotal()<=0) return completeSale({unpaid:false, free:true});
+  if(Object.values(CART).some(l=>l.free) && cartTotal()<=0) return completeSale({unpaid:false, free:true, keepTicket:{name:(CART_NAME||"").trim()}});
   if(CART_PAY==="Split") return openSplitPayModal();
   const total=cartTotal();
   const amtIn=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",value:CART_PAY==="GCash"?total.toFixed(2):"",placeholder:"Amount received"});
@@ -6044,9 +6080,11 @@ function openPayModal(){
     el("p",{class:"help",style:"margin:4px 0 8px"},"Don't go by the customer's screen. Open the café GCash app and look for this payment in the latest transactions."),
     el("label",{class:"check",style:"margin-top:0"}, gSeen, ` I can see ${peso(total)} received in our GCash`), field("Reference", gRef));
   const keep=pkKeepBox();
+  const chg=isG?null:payChangeMoneyBox(()=>{ const p=parseFloat(amtIn.value); return isNaN(p)?0:Math.max(0,Math.round((p-total)*100)/100); });
+  if(chg) amtIn.addEventListener("input",chg.sync);
   const body=el("div",{},
     el("div",{class:"pay-total"}, el("span",{class:"muted"},`Total · ${CART_PAY}`), el("span",{class:"mono"},peso(total))),
-    gBox, isG?null:field("Payment amount", amtIn), isG?null:quick, isG?null:changeOut, keep.box,
+    gBox, isG?null:field("Payment amount", amtIn), isG?null:quick, isG?null:changeOut, chg?chg.box:null, keep.box,
     el("div",{class:"muted",style:"margin-top:12px;font-size:13px"},`Sale by: ${State.currentUser.name}`));
   openModal({title:"Payment",body,footer:bk=>[
     el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Back"),
@@ -6056,7 +6094,9 @@ function openPayModal(){
       const paid=parseFloat(amtIn.value);
       if(isNaN(paid)) return toast("Enter the payment amount","bad");
       if(paid+0.001<total) return toast("Payment is less than the total","bad");
+      const cm=chg?chg.get():null; if(cm&&cm.error) return toast(cm.error,"bad");
       bk.remove(); await completeSale({unpaid:false, tendered:paid, keepTicket:keep.get()});
+      if(cm&&cm.amount>0) await payChangeMoneySave(cm);
     }},"Complete Sale")]});
   setTimeout(()=>(isG?gRef:amtIn).focus(),50);
 }
@@ -6132,6 +6172,7 @@ async function completeSale(opts={}){
     if(willDeduct) await deductInventory(items,+1);
     try{ afterSalePrint({...saved, staff_name:saved.staff_name||State.currentUser.name}); }catch(_){}
     let ticketOk=null;
+    if(opts.keepTicket && ticketItems.length && ticketItems.every(li=>(Number(li.made)||0)>=(Number(li.qty)||1))) opts.keepTicket=null;   // already all made: nothing left to make
     if(opts.keepTicket){ try{ await pkSavePaidTicket(saved, ticketItems, opts.keepTicket); await refresh("parked_orders"); ticketOk=true; }catch(_){ ticketOk=false; } }
     document.body.classList.remove("cart-open");
     await Promise.all([refresh("sales"),refresh("ingredients")]);
