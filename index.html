@@ -5844,6 +5844,7 @@ function renderPOS(root){
   drawReminder();
   root.append(el("div",{id:"shiftBar",class:"shift-bar"})); drawShiftBar();
   if(State.v>=10 && BUHAT.deviceInfo && !isOwner()) root.append(whoSellingBar());
+  { const sp=stockPromptCard(); if(sp) root.append(sp); }
 
   const openShifts=(State.data.shifts||[]).filter(s=>!s.time_out);
   const mine=myOpenShift();
@@ -11509,6 +11510,65 @@ function homeDashGrid(){
   }
   return g;
 }
+/* ---------- Add to stock prompt (Dec 28, 2026) ----------
+   An Inventory or Ingredients expense logged without its items (from the iPhone widget, or a skip in the chat)
+   asks once on Home to add what was bought, so the stock goes up. Saving the items on the expense moves the
+   stock (server trigger trg_expense_stock), the same as picking ingredients in the Expense Ledger. */
+function stockWaitList(){
+  if(State.v<11 || !(State.data.ingredients||[]).length) return [];
+  const since=localISO(new Date(Date.now()-14*864e5)), from=State.acct.purchases_since||"";
+  return (State.data.expenses||[]).filter(e=>e.needs_items && !(Array.isArray(e.purchase_items)&&e.purchase_items.length)
+      && String(e.status||"approved").toLowerCase()!=="rejected" && isStockCategory(e.category)
+      && String(e.spent_at||"").slice(0,10)>=since && (!from || String(e.spent_at||"").slice(0,10)>=from))
+    .sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")));
+}
+const STOCK_SEEN_KEY="mugna_stock_prompt_seen";
+function stockSeen(){ try{ return new Set(JSON.parse(localStorage.getItem(STOCK_SEEN_KEY)||"[]")); }catch(_){ return new Set(); } }
+function stockMarkSeen(id){ try{ const s=stockSeen(); s.add(id); localStorage.setItem(STOCK_SEEN_KEY, JSON.stringify([...s].slice(-200))); }catch(_){} }
+const stockWhat=e=>String(e.description||"").replace(/\s*·\s*paid from the OPEX bag.*$/i,"").replace(/\s*\([^()]*\)\s*$/,"").trim()||e.category;
+function stockPromptCard(){
+  const list=stockWaitList(); if(!list.length) return null;
+  const e=list[0];
+  return el("div",{class:"notice",style:"display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px"},
+    el("div",{}, el("strong",{}, list.length===1?"1 purchase to add to stock":`${list.length} purchases to add to stock`),
+      el("div",{class:"help",style:"margin:2px 0 0"}, `${stockWhat(e)} · ${peso(e.amount)} · ${e.category}${list.length>1?", and more":""}`)),
+    el("button",{class:"btn btn-brass btn-sm",type:"button",onclick:()=>openStockPrompt(e)},"Add to stock"));
+}
+// once per expense per device, on Home: pop the prompt for the newest one waiting
+function maybePopStockPrompt(){
+  if(document.querySelector(".modal-back,.modal")) return;
+  const seen=stockSeen(), e=stockWaitList().find(x=>!seen.has(x.id));
+  if(e){ stockMarkSeen(e.id); openStockPrompt(e); }
+}
+function openStockPrompt(e){
+  const what=stockWhat(e);
+  const guess=(typeof qlIngredientGuess==="function"?qlIngredientGuess(what,1):[])[0];
+  const start=guess?[{lid:newLid(), ingredient_id:guess.id, name:guess.name, unit:guess.unit, mode:Number(guess.pack_size)>0?"packs":"units", packs:null, qty:null, amount:null, update_cost:null}]:[];
+  const pe=purchaseEditor(start,{date:String(e.spent_at||todayISO()).slice(0,10)});
+  const who=(String(e.description||"").match(/\(([^()]*)\)\s*$/)||[])[1]||e.staff_name||"";
+  openModal({title:"Add to stock",
+    body:el("div",{},
+      el("p",{style:"margin-top:0"}, el("strong",{},`${what} · ${peso(e.amount)}`), el("br"),
+        el("span",{class:"muted"}, `${e.category}${e.supplier?` · from ${e.supplier}`:""}${who?` · logged by ${who}`:""} · ${String(e.spent_at||"").slice(0,10)}`)),
+      el("p",{class:"help"},"Which item was bought, and how many? The stock goes up when you save."),
+      pe.node,
+      e.receipt_url ? el("a",{href:e.receipt_url,target:"_blank",rel:"noopener",class:"receipt-preview"}, el("img",{src:e.receipt_url,alt:"Receipt photo"}), el("span",{},"Open receipt")) : null),
+    footer:bk=>[
+      el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Later"),
+      el("button",{class:"btn btn-ghost",onclick:async()=>{ try{ await upd("expenses",e.id,{needs_items:false}); await refresh("expenses"); bk.remove(); toast("Kept as money only, no stock change","ok"); if(State.section==="apphome"||State.section==="pos") go(State.section); }catch(err){ toast(err.message,"bad"); } }},"Not for stock"),
+      el("button",{class:"btn btn-brass",onclick:async ev=>{
+        const v=pe.validate(); if(v) return toast(v,"bad");
+        const items=pe.getItems(); if(!items.length) return toast("Pick the item that was bought","bad");
+        ev.target.disabled=true;
+        try{
+          await upd("expenses",e.id,{purchase_items:items});
+          await Promise.all([refresh("expenses"),refresh("ingredients")]);
+          bk.remove(); toast("Stock updated: "+items.map(l=>l.name).filter(Boolean).join(", "),"ok");
+          if(State.section==="apphome"||State.section==="pos") go(State.section);
+        }catch(err){ ev.target.disabled=false; toast(err.message,"bad"); }
+      }},"Save to stock")]});
+}
+
 function renderAppHome(root){
   const wrap=el("div",{class:"fun-home"});
   const name=funFirstName();
@@ -11516,6 +11576,7 @@ function renderAppHome(root){
   wrap.append(el("div",{class:"fun-hello"},
     el("div",{}, el("h1",{}, `${funGreeting()}${name?", "+name:""}!`), el("div",{class:"fun-sub"}, `${day} · ${State.data.settings?.business_name||"Kaha"}`))));
 
+  { const sp=stockPromptCard(); if(sp) wrap.append(sp); setTimeout(maybePopStockPrompt, 600); }
   // the dashboard: the main things, same size and lined up, with today's money at a glance
   wrap.append(homeDashGrid());
 
