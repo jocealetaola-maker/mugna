@@ -13,6 +13,9 @@
    Loaded before the main script: only declares functions, uses the app's helpers at run time.
    ============================================================ */
 const DEBT_PAID_RE = /\[(?:Debt|Tab) paid (\d{4}-\d{2}-\d{2}) (Cash|GCash|Split) by ([^\]]*?)(, not in a drawer)?\]/;
+// a tab closed without money: "[Tab closed YYYY-MM-DD free|never paid by Name: reason]"
+const TAB_CLOSED_RE = /\[Tab closed (\d{4}-\d{2}-\d{2}) (free|never paid) by ([^:\]]*?)(?:: ([^\]]*))?\]/;
+function tabClosedInfo(s){ const m=TAB_CLOSED_RE.exec((s&&s.note)||""); return m ? {day:m[1], how:m[2], by:m[3], why:m[4]||""} : null; }
 const PARK_KEPT = new Set();          // online orders kept for a later pickup at tonight's close (this device, this session)
 const PARK_OLD_MIN = 120;             // a parked order older than this many minutes turns amber
 
@@ -175,6 +178,57 @@ async function settleOne(s, method, ref){
   await upd("sales",s.id,patch);
 }
 
+/* ---------- Closing a tab without money (forgotten or given away) ---------- */
+// Owner only (staff need the owner's PIN, like cancelling a sale). Stock already went down and stays down.
+// The sale stays on the day it was ordered; the whole amount becomes a discount, so it adds ₱0 to sales,
+// nothing to the drawer or GCash, and leaves the Tabs list.
+function closeTab(rows){
+  rows=(Array.isArray(rows)?rows:[rows]).filter(isDebt); if(!rows.length) return;
+  const open=approver=>openCloseTabModal(rows, approver);
+  if(isOwner()) return open(State.currentUser.name);
+  promptPIN(async tok=>{ if(tok){ try{ await rpc("rpc_logout",{p_token:tok}); }catch(_){} } open("Owner"); },
+    {title:"Owner approval needed", sub:"Closing a tab without payment needs the owner's PIN."});
+}
+function openCloseTabModal(rows, approver){
+  const total=Math.round(rows.reduce((a,s)=>a+Number(s.total||0),0)*100)/100;
+  let how="never paid", okBtn=null;
+  const pick=el("div",{class:"pay-grid two"});
+  const help=el("p",{class:"help"});
+  const why=el("input",{class:"input",placeholder:"Reason, e.g. forgotten, nobody remembers who",maxLength:80});
+  const draw=()=>{ pick.innerHTML="";
+    [["never paid","circle-x","Never paid"],["free","gift","Free"]].forEach(([v,ic,l])=>pick.append(el("button",{class:"chip"+(how===v?" on":""),type:"button",onclick:()=>{how=v; draw();}}, dIco(ic), l)));
+    help.textContent = how==="free"
+      ? "Free: it was given away on purpose. It counts like a free drink."
+      : "Never paid: the money won't come in, for example a forgotten tab. It's kept as a lost sale.";
+    help.append(el("br"), "Either way the stock stays used, nothing goes in the drawer or the GCash count, and it leaves the Tabs list.");
+    if(okBtn) okBtn.textContent = how==="free"?"Mark free":"Close as never paid"; };
+  draw();
+  const list=el("div",{class:"debt-rows"}, ...rows.map(s=>el("div",{class:"debt-row"},
+    el("div",{}, el("b",{}, debtWho(s)), el("div",{class:"muted",style:"font-size:13px"}, `${(s.items||[]).map(itemLabel).join(", ")} · ${fmtDate(s.sold_at||s.created_at)}`)),
+    el("span",{class:"mono"},peso(s.total)))));
+  openModal({title:`Close without payment · ${peso(total)}`, body:el("div",{}, list, field("How",pick), field("Reason",why), help,
+      el("p",{class:"muted",style:"font-size:12.5px"},`Approved by ${approver}`)),
+    footer:bk=>[el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Back"),
+      okBtn=el("button",{class:"btn btn-danger",onclick:async ev=>{
+        const r=why.value.trim(); if(r.length<3) return toast("Add a reason","bad");
+        ev.target.disabled=true;
+        try{
+          for(const s of rows) await closeTabOne(s, how, r, approver);
+          await refresh("sales"); bk.remove();
+          toast(how==="free"?`${peso(total)} marked free`:`${peso(total)} closed as never paid`,"ok");
+          if(State.section==="debt") go("debt"); else { if(typeof drawSalesTable==="function") drawSalesTable(); refreshParked(); }
+        }catch(e){ ev.target.disabled=false; toast(e.message||"Couldn't close the tab","bad"); try{ await refresh("sales"); }catch(_){} }
+      }}, how==="free"?"Mark free":"Close as never paid")]});
+}
+async function closeTabOne(s, how, why, approver){
+  const by=State.currentUser&&State.currentUser.name||"POS";
+  const sub=Number(s.subtotal!=null?s.subtotal:(Number(s.total||0)+Number(s.discount||0)-Number(s.tip||0)));
+  const who=approver&&approver!==by?`${by}, approved by ${approver}`:by;
+  await upd("sales",s.id,{payment_status:"paid", payment_method:"Free", discount:Math.round(sub*100)/100, tip:0, total:0, gcash_amount:null,
+    business_date:saleDay(s),
+    note:`${s.note||""} [Tab closed ${todayISO()} ${how} by ${who.replace(/[:\]]/g,"")}: ${why.replace(/[\]]/g,"")} (was ${peso(s.total)})]`.trim()});
+}
+
 /* ---------- Closing: decide every parked order before counting ---------- */
 // resolves true when nothing is left (or only online orders kept for a later pickup), false when cancelled
 function parkedGate(title){
@@ -249,12 +303,13 @@ function renderDebt(root){
     card.append(el("div",{class:"debt-person"},
       el("div",{class:"debt-person-head"}, el("strong",{},g.name), el("span",{class:"muted"},` · ${g.rows.length} order${g.rows.length>1?"s":""} · oldest ${agoText(g.oldest)}`),
         el("span",{class:"mono",style:"margin-left:auto;font-weight:700"},peso(g.total)),
-        canWrite()?el("button",{class:"btn btn-brass btn-sm",onclick:()=>openSettleDebt(g.rows)},g.rows.length>1?"Paid all":"Paid"):null),
+        canWrite()?el("button",{class:"btn btn-brass btn-sm",onclick:()=>openSettleDebt(g.rows)},g.rows.length>1?"Paid all":"Paid"):null,
+        canWrite()?el("button",{class:"btn btn-ghost btn-sm",title:"Free or never paid: owner only",onclick:()=>closeTab(g.rows)},"Close without payment"):null),
       ...g.rows.map(s=>el("div",{class:"debt-line"},
         el("span",{class:"muted"},new Date(s.sold_at||s.created_at).toLocaleString("en-PH",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})),
         el("span",{},(s.items||[]).map(itemLabel).join(", "), s.staff_name?el("span",{class:"muted"},` · by ${s.staff_name}`):null),
         el("span",{class:"mono"},peso(s.total)),
-        g.rows.length>1&&canWrite()?el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSettleDebt(s)},"Paid"):el("span",{})))));
+        g.rows.length>1&&canWrite()?el("span",{class:"kbar"}, el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSettleDebt(s)},"Paid"), el("button",{class:"btn btn-ghost btn-sm",title:"Free or never paid",onclick:()=>closeTab(s)},"Close")):el("span",{})))));
   });
   root.append(card);
   // paid lately
@@ -269,4 +324,15 @@ function renderDebt(root){
       el("td",{},fmtDate(i.day+"T12:00:00")), el("td",{},debtWho(s)), el("td",{class:"muted"},fmtDate(s.sold_at||s.created_at)),
       el("td",{},`${i.method} · ${i.by}${i.offDrawer?" · not in a drawer":""}`), el("td",{class:"num mono"},peso(s.total))); })))));
   root.append(pc);
+  const closed=(State.data.sales||[]).filter(s=>{ const i=tabClosedInfo(s); return i && i.day>=since && (s.status||"completed")!=="cancelled"; })
+    .sort((a,b)=>tabClosedInfo(b).day.localeCompare(tabClosedInfo(a).day));
+  if(closed.length){
+    const cc=el("div",{class:"card",style:"margin-top:14px"}, el("h3",{style:"margin-top:0"},`Closed without payment in the last ${DEBT_SHOW_PAID} days`));
+    cc.append(el("div",{class:"tbl-wrap"}, el("table",{},
+      el("thead",{},el("tr",{},el("th",{},"Closed"),el("th",{},"Who"),el("th",{},"Ordered"),el("th",{},"How"),el("th",{},"Reason"))),
+      el("tbody",{},...closed.map(s=>{ const i=tabClosedInfo(s); return el("tr",{},
+        el("td",{},fmtDate(i.day+"T12:00:00")), el("td",{},debtWho(s)), el("td",{class:"muted"},fmtDate(s.sold_at||s.created_at)),
+        el("td",{},`${i.how==="free"?"Free":"Never paid"} · ${i.by}`), el("td",{class:"muted"},i.why)); })))));
+    root.append(cc);
+  }
 }
