@@ -1,3 +1,4 @@
+-- Applied to the live database Dec 28, 2026 about 12:48 AM Davao time (migration order_page_delivery_min).
 -- Delivery minimum order (Dec 2026). Additive: online settings gain delivery_min (default 300),
 -- and order_page_place_v2 refuses a delivery order whose drinks total is below it.
 -- Undo: migrations/order_page_delivery_min_UNDO.sql

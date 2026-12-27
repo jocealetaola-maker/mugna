@@ -1,3 +1,4 @@
+-- Applied to the live database Dec 28, 2026 about 1:00 AM Davao time (migration order_page_today_hours).
 -- Tonight's hours (Dec 2026). config.online_orders.today = {date, open, close, closed} set from Sell by staff or an owner.
 -- It applies only while date = the service day (Davao time minus 12 hours), then the usual hours come back by themselves.
 -- Undo: migrations/order_page_today_hours_UNDO.sql
