@@ -102,7 +102,7 @@ function askDebtName(prefill, next, withKeep){
 // from the order being rung up
 function debtFromCart(){
   if(!Object.keys(CART).length) return;
-  askDebtName(CART_NAME, async (name,keep)=>{ CART_NAME=name; await completeSale({unpaid:true, debt:true, keepTicket:keep}); refreshParked(); }, true);
+  askDebtName(CART_NAME, async name=>{ CART_NAME=name; await completeSale({unpaid:true, debt:true}); refreshParked(); });
 }
 // from a parked order: it becomes a Debt sale (stock goes down now) and leaves the parked list
 async function debtFromParked(p, after){
@@ -112,7 +112,7 @@ async function debtFromParked(p, after){
     loadParkedIntoCart(p); CART_NAME=name;
     const items=p.items||[], allMade=items.length&&items.every(li=>(Number(li.made)||0)>=(Number(li.qty)||1));
     // still being made: it stays on Sell as an "On tab" ticket until it's handed over
-    await completeSale({unpaid:true, debt:true, keepTicket:allMade?null:{name}});
+    await completeSale({unpaid:true, debt:true});   // a tab order leaves the tickets right away (Cel: tabs on tickets get confusing)
     if(Object.keys(CART).length){ clearCart(); drawCart(); return; }   // the sale didn't save: the parked order stays
     try{ await del("parked_orders",p.id); await refresh("parked_orders"); }catch(e){ toast(e.message,"bad"); }
     refreshParked(); if(after) after();
