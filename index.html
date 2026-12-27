@@ -2519,15 +2519,17 @@ function drawParked(wrap){
     online.forEach(p=>{
       const f=onlineFields(p), deliv=/·\s*Delivery$/.test(p.label)||!!f["Delivery"];
       const when=f["Delivery"]||f["Pickup"]||"";
+      const pm=/\s*·\s*Pin:\s*(https:\/\/maps\.google\.com\/\?q=-?[0-9.]+,-?[0-9.]+)\s*$/.exec(f["Address"]||""), pin=pm?pm[1]:null, addr=pm?(f["Address"]||"").slice(0,pm.index):f["Address"];
       const items=(p.items||[]).map(i=>`${i.qty}× ${i.name}${(i.addons||[]).length?" ("+i.addons.map(a=>a.name).join(", ")+")":""}`).join(" · ");
       const t=p.created_at?new Date(p.created_at).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}):"";
       const facts=el("div",{class:"oo-facts"});
       [["clock",(deliv?"Deliver ":"Pickup ")+(when||"as soon as possible")],
-       deliv?["map-pin",[f["Address"],f["Landmark"]&&("near "+f["Landmark"])].filter(Boolean).join(" · ")]:null,
+       deliv?["map-pin",[addr,f["Landmark"]&&("near "+f["Landmark"])].filter(Boolean).join(" · ")]:null,
        f["Mobile"]?["phone",f["Mobile"]]:null,
        f["GCash ref"]?["device-mobile","GCash ref "+f["GCash ref"].replace(/\s*\(.*\)$/,"")+" · check it came in"]:(f["Payment"]?["cash",f["Payment"].replace(/^says /,"Says ")]:null),
        f["Note"]?["notes",f["Note"]]:null].filter(Boolean).forEach(([icn,txt])=>facts.append(el("div",{},dIc(icn),el("span",{},txt))));
-      const copyMaxim=()=>{ const txt=[p.customer_name, f["Mobile"], f["Address"], f["Landmark"]?("Landmark: "+f["Landmark"]):null].filter(Boolean).join("\n");
+      const code=(/·\s*([A-Z]{2}\d{2})\s*·/.exec(p.label||"")||[])[1];
+      const copyMaxim=()=>{ const txt=[p.customer_name+(code?` (order ${code})`:""), f["Mobile"], addr, f["Landmark"]?("Landmark: "+f["Landmark"]):null, pin?("Pin: "+pin):null, "Delivery fee: paid by the customer to the rider"].filter(Boolean).join("\n");
         try{ navigator.clipboard.writeText(txt); toast("Copied name, number and address for Maxim","ok"); }catch(_){ toast("Couldn't copy","bad"); } };
       grid.append(el("div",{class:"card oo-card"+(deliv?" deliv":"")},
         el("div",{class:"oo-top"}, el("span",{class:"oo-badge"},dIc(deliv?"motorbike":"shopping-bag"),deliv?"Delivery":"Pickup"),
@@ -2538,6 +2540,7 @@ function drawParked(wrap){
         canWrite()?el("div",{class:"oo-acts"},
           el("button",{class:"btn btn-brass btn-sm",onclick:()=>resumeParked(p)},"Ring up"),
           deliv?el("button",{class:"btn btn-ghost btn-sm",onclick:copyMaxim},"Copy for Maxim"):null,
+          deliv&&pin?el("a",{class:"btn btn-ghost btn-sm",href:pin,target:"_blank",rel:"noopener"},"Open map pin"):null,
           el("button",{class:"btn btn-ghost btn-sm",onclick:()=>confirmDel(p.label||"this online order",async()=>{await del("parked_orders",p.id);await refresh("parked_orders");drawParked(wrap);})},"Remove")):null));
     });
     wrap.append(grid);
@@ -3602,6 +3605,7 @@ function settingsOnline(){
   const deliv=el("input",{type:"checkbox",checked:oo.delivery!==false});
   const num=el("input",{class:"input",type:"tel",value:oo.gcash_number??"0951-751-6681",placeholder:"09XX XXX XXXX"});
   const nm=el("input",{class:"input",value:oo.gcash_name??"Mugnâ",placeholder:"Name on the GCash account"});
+  const dmin=el("input",{class:"input",type:"number",min:"0",step:"10",value:oo.delivery_min??300});
   const url="https://cafe.buhat.co/order.html";
   const share=el("div",{class:"notice",style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px"},
     el("span",{},"Order page link to post on Facebook and Instagram: ", el("strong",{class:"mono"},url)),
@@ -3611,9 +3615,10 @@ function settingsOnline(){
      el("div",{class:"form-row"}, field("Opens at",open), field("Last order at",close,"Davao time. It can run past midnight, for example 4:00 PM to 9:00 AM.")),
      el("label",{class:"check",style:"margin-top:10px"},deliv," Offer delivery by Maxim (customer pays GCash first and pays the rider's fee)"),
      el("div",{class:"form-row"}, field("GCash number for delivery orders",num,"Delivery only shows on the order page once this is filled in."), field("GCash account name",nm)),
+     el("div",{class:"form-row"}, field("Minimum order for delivery (₱)",dmin,"Drinks total before the rider's fee. 0 means no minimum.")),
      share],
     ()=>{ if(!open.value||!close.value){ toast("Please set both times","bad"); return false; }
-      return saveSettings({config:{...cfg(), online_orders:{enabled:on.checked, open:open.value, close:close.value, delivery:deliv.checked, gcash_number:num.value.trim(), gcash_name:nm.value.trim()}}}); });
+      return saveSettings({config:{...cfg(), online_orders:{enabled:on.checked, open:open.value, close:close.value, delivery:deliv.checked, gcash_number:num.value.trim(), gcash_name:nm.value.trim(), delivery_min:Math.max(0,Number(dmin.value)||0)}}}); });
 }
 function settingsGcash(){
   const gf=cfg().gcash_fee||{mode:"free",value:1,round:true};

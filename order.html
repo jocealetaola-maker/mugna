@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
 <meta name="theme-color" content="#241a15" />
-<title>Mugnâ · Order</title>
+<title>Mugnâ Coffee Bar · Order</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Hanken+Grotesk:wght@400;500;600;700&family=Spline+Sans+Mono:wght@500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -190,15 +190,41 @@ a.fb .di{width:22px;height:22px;margin:0}
   .item::before{left:11px;top:14px;bottom:14px}
   .item .ft{justify-content:space-between;margin-top:8px}
 }
+/* delivery polish (Dec 2026) */
+.hero-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+.hero-row .tagline{margin-top:0}
+.hero-status{display:inline-flex;align-items:center;gap:7px;background:#fffaf2;color:var(--ink);border-radius:999px;padding:6px 13px 6px 11px;font-size:13px;font-weight:700}
+.hero-status i{width:9px;height:9px;border-radius:50%;background:#3f9a5b;box-shadow:0 0 0 3px rgba(63,154,91,.2)}
+.hero-status.shut i{background:#c2461b;box-shadow:0 0 0 3px rgba(194,70,27,.2)}
+.sheet{position:relative}
+.sh-x{position:absolute;top:16px;right:16px;width:40px;height:40px;border-radius:50%;border:0;background:var(--paper);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.sh-x .di{width:20px;height:20px;margin:0}
+.sheet h3{padding-right:48px}
+.line.fee{font-size:14px;padding-top:0;border-bottom:0}
+.addmore{margin-top:12px;background:var(--paper);box-shadow:none;font-size:15px;padding:12px}
+.tip.warn{background:#fff0ea;border-color:#eab39a;color:#7a2f12;margin:14px 0 0}
+.pinrow{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14.5px}
+.pinrow .pinbtn{background:var(--paper);box-shadow:none;font-size:15px;padding:12px}
+.pinrow .pin-ok{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--sage)}
+.pinrow .pin-ok .di{width:20px;height:20px;margin:0}
+.pinrow a,.linkbtn{color:var(--sun-deep);font-weight:700;font-size:14.5px}
+.linkbtn{border:0;background:none;padding:0;font-family:var(--ui);cursor:pointer;text-decoration:underline}
+.thanks .note ol.next{margin:0;padding-left:18px;display:grid;gap:6px}
+.lastord{display:flex;align-items:center;gap:12px;background:#fff;border-radius:20px;padding:14px 16px;margin:16px 0 0;box-shadow:0 2px 0 rgba(36,26,21,.06);border:0;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.lastord .li{width:44px;height:44px;border-radius:14px;background:#dcefe9;color:#1f5f57;display:grid;place-items:center;flex:none}
+.lastord .li .di{width:26px;height:26px;margin:0}
+.lastord b{display:block;font-size:16px}
+.lastord small{color:var(--bean);font-size:13px}
+.lastord .go{margin-left:auto;color:var(--sun-deep);font-weight:700;font-size:14px;white-space:nowrap}
 </style>
 </head>
 <body>
 <script src="drawn-icons.js"></script>
 <div class="hero"><div class="in">
   <div class="mark" id="mark"></div>
-  <h1>Welcome to Mugnâ</h1>
-  <div class="welcome">Order ahead and we'll have it freshly made by the time you reach the counter.</div>
-  <div class="tagline">Create · Sip · Repeat</div>
+  <h1>Mugnâ Coffee Bar</h1>
+  <div class="welcome" id="heroWelcome">Order ahead and we'll have it freshly made by the time you reach the counter.</div>
+  <div class="hero-row"><span class="hero-status hide" id="heroStatus"></span><span class="tagline">Create · Sip · Repeat</span></div>
 </div><div class="bg" id="heroBg"></div></div>
 <div class="wrap" id="app"><div class="empty">Warming up the menu…</div></div>
 <div class="bar hide" id="bar"><div class="inner">
@@ -266,6 +292,20 @@ function addToCart(it,addons){
   const sig=it.id+"|"+[...(addons||[])].sort().join(",");
   const hit=Object.values(CART).find(l=>l.sig===sig);
   if(hit) hit.qty++; else { const key=`${it.id}_${Date.now()}`; CART[key]={key,sig,item:it,qty:1,addons:[...(addons||[])]}; }
+  saveCart();
+}
+/* the cart survives a refresh on this phone for a few hours */
+function saveCart(){ try{ const l=Object.values(CART).map(c=>({id:c.item.id,qty:c.qty,addons:c.addons||[]})); if(l.length) localStorage.setItem("mugnaCart",JSON.stringify({at:Date.now(),l})); else localStorage.removeItem("mugnaCart"); }catch(_){} }
+function restoreCart(){ try{ const c=JSON.parse(localStorage.getItem("mugnaCart")||"null"); if(!c||!Array.isArray(c.l)||Date.now()-c.at>6*3600e3) return;
+  c.l.forEach(x=>{ const it=MENU.find(m=>m.id===x.id); if(!it) return; const ads=(x.addons||[]).filter(a=>addonsFor(it).some(o=>o.id===a)); for(let i=0;i<Math.min(20,Number(x.qty)||1);i++) addToCart(it,ads); }); }catch(_){} }
+function lastOrder(){ try{ const o=JSON.parse(localStorage.getItem("mugnaLastOrder")||"null"); return o&&o.code&&Date.now()-(o.at||0)<12*3600e3?o:null; }catch(_){ return null; } }
+function redrawKeepScroll(){ const y=window.scrollY; drawMenu(); window.scrollTo(0,y); }
+function heroText(){
+  const w=$("#heroWelcome"), st=$("#heroStatus"); if(!w||!st) return;
+  w.textContent=ONLINE.delivery?"Order ahead for pickup, or have it brought to you by a Maxim rider.":"Order ahead and we'll have it freshly made by the time you reach the counter.";
+  const o=tmin(ONLINE.open), c=tmin(ONLINE.close), open=openNow();
+  st.className="hero-status"+(open?"":" shut"); st.innerHTML="";
+  st.append(el("i",{}), ONLINE.enabled===false?"Online orders paused":(open?(c==null||o===c?"Open for orders":`Open for orders until ${clock(c)}`):(o==null?"Closed right now":`Closed · opens at ${clock(o)}`)));
 }
 
 /* the menu comes from the café's own menu: same items, descriptions, add-ons and categories as the customer menu on the POS */
@@ -278,6 +318,7 @@ async function loadMenu(){
     CATCOLORS=(d.category_colors&&typeof d.category_colors==="object")?d.category_colors:{};
     CATORDER=Array.isArray(d.category_order)?d.category_order:[];
     if(d.online&&typeof d.online==="object") ONLINE={...ONLINE,...d.online};
+    restoreCart(); heroText(); setInterval(heroText,60000);
     drawMenu();
   }catch(e){ $("#app").innerHTML=`<div class="card center"><h3 style="justify-content:center">Couldn't load the menu</h3><p class="muted">Please ask our staff, or try again. (${e.message})</p></div>`; }
 }
@@ -286,6 +327,9 @@ function drawMenu(){
   if(!MENU.length){app.innerHTML=`<div class="card empty">Our menu isn't up just yet. Please check with our staff.</div>`;$(".empty").prepend(ic("coffee"));return;}
   const cats=ordCats([...new Set(MENU.map(m=>m.category||"Other"))]);
   if(!openNow()) app.append(closedNote());
+  const lo=lastOrder();
+  if(lo) app.append(el("button",{class:"lastord",type:"button",onclick:()=>{ ORDER=lo; done(); }}, el("span",{class:"li"},ic(lo.mode==="delivery"?"motorbike":"receipt")),
+    el("div",{}, el("b",{},`Your order ${lo.code}`), el("small",{},`${lo.mode==="delivery"?"Delivery":"Pickup"} · ${peso(lo.total)}`)), el("span",{class:"go"},"Show code")));
   app.append(el("div",{class:"crave"}, el("h2",{},"What are you craving?"), el("p",{},ONLINE.delivery?"Pick your drinks, then choose pickup or delivery":"Pick your drinks, then send your order")));
   // category chips: Everything, then each category (same as the customer menu)
   const nav=el("div",{class:"catnav",role:"tablist"});
@@ -315,7 +359,7 @@ function drawMenu(){
 }
 function pick(it){
   const opts=addonsFor(it);
-  if(!opts.length){ addToCart(it,[]); drawMenu(); return; }
+  if(!opts.length){ addToCart(it,[]); redrawKeepScroll(); toast(`Added ${splitMenuName(it.name).name}`); return; }
   const chosen=new Set(); const nm=splitMenuName(it.name);
   const priceEl=el("span",{class:"sh-p"});
   const optWrap=el("div",{class:"opts"});
@@ -324,18 +368,21 @@ function pick(it){
     opts.forEach(a=>{ const on=chosen.has(a.id);
       optWrap.append(el("button",{class:"opt"+(on?" on":""),type:"button","aria-pressed":String(on),onclick:()=>{ on?chosen.delete(a.id):chosen.add(a.id); refresh(); }},
         on?ic("check"):null, `${a.name}${Number(a.price)?` +₱${Number(a.price)}`:""}`)); }); };
-  const close=()=>back.remove();
+  const esc=e=>{ if(e.key==="Escape") close(); };
+  const close=()=>{ back.remove(); document.removeEventListener("keydown",esc); };
+  document.addEventListener("keydown",esc);
   const back=el("div",{class:"sheet-back",onclick:e=>{ if(e.target===back) close(); }},
     el("div",{class:"sheet",style:catVars(it.category||"Other"),role:"dialog","aria-label":nm.name},
+      el("button",{class:"sh-x",type:"button","aria-label":"Close",onclick:close},ic("x")),
       el("h3",{},nm.name), nm.alt?el("div",{class:"alt"},nm.alt):null,
       el("p",{},menuDesc(it)||"Make it yours below."),
       el("div",{class:"sh-t"},"Make it yours (optional)"), optWrap,
-      el("div",{class:"sh-row"}, priceEl, el("button",{class:"sh-add",type:"button",onclick:()=>{ addToCart(it,[...chosen]); close(); drawMenu(); }},"Add to my order"))));
+      el("div",{class:"sh-row"}, priceEl, el("button",{class:"sh-add",type:"button",onclick:()=>{ addToCart(it,[...chosen]); close(); redrawKeepScroll(); }},"Add to my order"))));
   refresh(); document.body.append(back);
 }
 function closedNote(){
   return el("div",{class:"closed"}, ic("moon"), el("div",{}, el("b",{}, ONLINE.enabled===false?"Online orders are paused right now":"We're closed for online orders right now"),
-    el("small",{}, ONLINE.enabled===false?"You can still look at the menu. Please check back soon.":`We take online orders from ${hoursText()}. You can still look at the menu.`)));
+    el("small",{}, ONLINE.enabled===false?"You can still look at the menu. Please check back soon.":`We take online orders from ${hoursText()}, Davao time. You can still look at the menu and come back then.`)));
 }
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
 function syncBar(){
@@ -345,9 +392,17 @@ function syncBar(){
 }
 $("#barBtn").addEventListener("click",review);
 
+/* what the customer typed stays put while they change quantities, and their details are remembered on this phone */
+const FORM={mode:"pickup",pay:"counter",when:"asap",name:"",phone:"",addr:"",land:"",ref:"",note:"",pin:null};
+try{ const k=JSON.parse(localStorage.getItem("mugnaDetails")||"null"); if(k&&typeof k==="object"){ ["name","phone","addr","land"].forEach(f=>{ if(typeof k[f]==="string") FORM[f]=k[f].slice(0,150); }); } }catch(_){}
+const DMIN=()=>{ const n=Number(ONLINE.delivery_min); return Number.isFinite(n)&&n>=0?n:300; };
+const pinUrl=p=>`https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+const phDigits=v=>String(v||"").replace(/[^0-9]/g,"");
+const phOk=v=>/^(09\d{9}|639\d{9})$/.test(phDigits(v));
+
 function review(){
   if(!cartCount()) return drawMenu();
-  $("#bar").classList.add("hide"); window.scrollTo(0,0);
+  $("#bar").classList.add("hide");
   const app=$("#app"); app.innerHTML="";
   const list=el("div",{class:"card"});
   list.append(el("h3",{},ic("receipt"),"Your order"));
@@ -360,49 +415,67 @@ function review(){
       el("div",{class:"ol-bot"},
         el("span",{class:"ol-x"},ads.length?ads.map(a=>a.name).join(" · "):`${peso(lineUnit(l))} each`),
         el("div",{class:"stp"},
-          el("button",{type:"button","aria-label":"One less",onclick:()=>{ l.qty--; if(l.qty<=0) delete CART[l.key]; review(); }},ic("minus")),
+          el("button",{type:"button","aria-label":"One less",onclick:()=>{ l.qty--; if(l.qty<=0) delete CART[l.key]; saveCart(); review(); }},ic("minus")),
           el("span",{class:"q"},String(l.qty)),
-          el("button",{type:"button","aria-label":"One more",onclick:()=>{ l.qty++; review(); }},ic("plus"))))));
+          el("button",{type:"button","aria-label":"One more",onclick:()=>{ l.qty++; saveCart(); review(); }},ic("plus"))))));
   });
-  list.append(el("div",{class:"line g"},el("span",{},"Total"),el("span",{class:"mono"},peso(cartTotal()))));
+  const feeLine=el("div",{class:"line fee hide"},el("span",{},"Delivery fee"),el("span",{class:"muted"},"Paid to the rider"));
+  list.append(el("div",{class:"line g"},el("span",{},"Total"),el("span",{class:"mono"},peso(cartTotal()))), feeLine);
+  list.append(el("button",{class:"btn btn-ghost btn-block addmore",type:"button",onclick:()=>{ drawMenu(); window.scrollTo(0,0); }},ic("plus"),"Add more"));
   app.append(list);
 
   if(!openNow()) app.append(closedNote());
 
   // 1. pickup or delivery, and when
-  let mode="pickup";
+  if(FORM.mode==="delivery"&&!ONLINE.delivery) FORM.mode="pickup";
   const howCard=el("div",{class:"card"}, el("h3",{},ic("shopping-bag"),"How do you want it?"));
-  const pickOpt=el("label",{class:"on",onclick:()=>setMode("pickup")}, el("input",{type:"radio",name:"how",checked:"checked"}), el("span",{class:"pi"},ic("building-store")), el("div",{}, el("div",{},"Pickup"), el("div",{class:"gc"},"Collect at the café")));
-  const delOpt=el("label",{class:ONLINE.delivery?"":"off",onclick:()=>{ if(!ONLINE.delivery) return toast("Delivery isn't available right now"); setMode("delivery"); }}, el("input",{type:"radio",name:"how"}), el("span",{class:"pi"},ic("motorbike")), el("div",{}, el("div",{},"Delivery"), el("div",{class:"gc"},ONLINE.delivery?"By Maxim rider":"Not available right now")));
-  const when=el("select",{class:"inp"}, el("option",{value:"asap"},"As soon as possible"), ...timeSlots().map(t=>el("option",{value:hhmm(t)},clock(t))));
+  const pickOpt=el("label",{onclick:()=>setMode("pickup")}, el("input",{type:"radio",name:"how"}), el("span",{class:"pi"},ic("building-store")), el("div",{}, el("div",{},"Pickup"), el("div",{class:"gc"},"Collect at the coffee bar")));
+  const delOpt=el("label",{class:ONLINE.delivery?"":"off",onclick:()=>{ if(!ONLINE.delivery) return toast("Delivery isn't available right now"); setMode("delivery"); }}, el("input",{type:"radio",name:"how"}), el("span",{class:"pi"},ic("motorbike")), el("div",{}, el("div",{},"Delivery"), el("div",{class:"gc"},ONLINE.delivery?`By Maxim rider · from ${peso(DMIN()).replace(/\.00$/,"")}`:"Not available right now")));
+  const slots=timeSlots(); if(FORM.when!=="asap"&&!slots.map(hhmm).includes(FORM.when)) FORM.when="asap";
+  const when=el("select",{class:"inp",onchange:()=>FORM.when=when.value}, el("option",{value:"asap"},"As soon as possible"), ...slots.map(t=>el("option",{value:hhmm(t),selected:FORM.when===hhmm(t)?"selected":null},clock(t))));
   const whenLbl=el("span",{},"Pickup time");
-  const addr=el("textarea",{class:"inp",maxLength:200,rows:"2",placeholder:"House no., street, barangay"});
-  const land=el("input",{class:"inp",maxLength:120,placeholder:"e.g. beside the blue gate, near the chapel"});
+  const bind=(n,f)=>{ n.value=FORM[f]||""; n.addEventListener("input",()=>FORM[f]=n.value); return n; };
+  const addr=bind(el("textarea",{class:"inp",maxLength:145,rows:"2",placeholder:"House no., street, subdivision, barangay"}),"addr");
+  const land=bind(el("input",{class:"inp",maxLength:120,placeholder:"e.g. beside the blue gate, near the chapel"}),"land");
+  const pinRow=el("div",{class:"pinrow"});
+  const drawPin=()=>{ pinRow.innerHTML="";
+    if(FORM.pin){ pinRow.append(el("span",{class:"pin-ok"},ic("map-pin"),"Pin added for the rider"),
+      el("a",{href:pinUrl(FORM.pin),target:"_blank",rel:"noopener"},"Check it on the map"),
+      el("button",{class:"linkbtn",type:"button",onclick:()=>{ FORM.pin=null; drawPin(); }},"Remove"));
+    } else pinRow.append(el("button",{class:"btn btn-ghost btn-block pinbtn",type:"button",onclick:locate},ic("current-location"),"Add my location pin (optional)")); };
+  function locate(){
+    if(!navigator.geolocation) return toast("This phone can't share a location. The address is enough.");
+    const b=pinRow.querySelector("button"); if(b){ b.disabled=true; b.lastChild.textContent="Finding you…"; }
+    navigator.geolocation.getCurrentPosition(p=>{ FORM.pin={lat:p.coords.latitude,lng:p.coords.longitude}; drawPin(); },
+      ()=>{ toast("Couldn't get your location. The address is enough."); drawPin(); }, {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+  }
+  drawPin();
+  const minTip=el("div",{class:"tip warn hide"});
   const delBox=el("div",{class:"hide"},
+    minTip,
     el("label",{class:"fld"},el("span",{},"Delivery address"),addr),
     el("label",{class:"fld"},el("span",{},"Nearby landmark"),land),
-    el("div",{class:"tip"}, ic("info-circle"), el("span",{}, "We book a Maxim rider for you. The rider's delivery fee isn't in this total: you pay it to the rider when your order arrives.")));
+    pinRow,
+    el("div",{class:"tip"}, ic("motorbike"), el("span",{}, "A Maxim rider brings your order. The delivery fee depends on how far you are, and you pay it straight to the rider when your order arrives. It isn't part of this total.")));
   howCard.append(el("div",{class:"pay how"},pickOpt,delOpt), el("label",{class:"fld"},whenLbl,when), delBox);
   app.append(howCard);
 
   // 2. your details and payment
   const form=el("div",{class:"card"});
   form.append(el("h3",{},ic("user"),"Your details"));
-  const name=el("input",{class:"inp",maxLength:30,autocapitalize:"words",placeholder:"Your name (we'll call it out)"});
-  const phone=el("input",{class:"inp",type:"tel",maxLength:15,placeholder:"Mobile number (for loyalty cups)"});
+  const name=bind(el("input",{class:"inp",maxLength:30,autocapitalize:"words",autocomplete:"given-name",placeholder:"Your name (we'll call it out)"}),"name");
+  const phone=bind(el("input",{class:"inp",type:"tel",inputmode:"tel",autocomplete:"tel",maxLength:16,placeholder:"Mobile number (for loyalty cups)"}),"phone");
   const phoneLbl=el("span",{},"Mobile number");
-  const note=el("input",{class:"inp",maxLength:140,placeholder:"Notes? e.g. less sugar (optional)"});
-  let pay="counter";
+  const note=bind(el("input",{class:"inp",maxLength:140,placeholder:"Notes? e.g. less sugar (optional)"}),"note");
   const gcOpt=el("label",{onclick:()=>setPay("gcash")}, el("input",{type:"radio",name:"pay"}), el("span",{class:"pi"},ic("device-mobile")), el("div",{}, el("div",{},"I've paid via GCash"), el("div",{class:"gc"},gcashLine())));
-  const ctOpt=el("label",{class:"on",onclick:()=>setPay("counter")}, el("input",{type:"radio",name:"pay",checked:"checked"}), el("span",{class:"pi"},ic("cash")), el("div",{}, el("div",{},"I'll pay at the counter")));
-  function setPay(p){pay=p; gcOpt.classList.toggle("on",p==="gcash"); ctOpt.classList.toggle("on",p==="counter"); gcOpt.querySelector("input").checked=p==="gcash"; ctOpt.querySelector("input").checked=p==="counter";}
+  const ctOpt=el("label",{onclick:()=>setPay("counter")}, el("input",{type:"radio",name:"pay"}), el("span",{class:"pi"},ic("cash")), el("div",{}, el("div",{},"I'll pay at the counter")));
+  function setPay(p){FORM.pay=p; gcOpt.classList.toggle("on",p==="gcash"); ctOpt.classList.toggle("on",p==="counter"); gcOpt.querySelector("input").checked=p==="gcash"; ctOpt.querySelector("input").checked=p==="counter";}
   const payPick=el("div",{class:"pay"},gcOpt,ctOpt);
   // delivery: GCash first, with the reference number
-  const ref=el("input",{class:"inp",inputmode:"numeric",maxLength:30,placeholder:"e.g. 1234 567 890123"});
+  const ref=bind(el("input",{class:"inp",inputmode:"numeric",maxLength:30,placeholder:"13 digits, e.g. 1234 567 890123"}),"ref");
   const copyBtn=el("button",{class:"copy",type:"button",onclick:()=>{ try{ navigator.clipboard.writeText(String(ONLINE.gcash_number||"").replace(/[^0-9+]/g,"")); toast("Number copied"); }catch(_){ toast("Long-press the number to copy it"); } }},"Copy");
-  const gcAmt=el("b",{},peso(cartTotal()));
   const gcBox=el("div",{class:"gcbox hide"}, el("ol",{},
-    el("li",{},"Open GCash and send ", gcAmt, " to:", el("br"), el("span",{class:"gcnum"}, el("span",{style:"white-space:nowrap"},ONLINE.gcash_number||""), copyBtn), ONLINE.gcash_name?el("div",{class:"muted",style:"font-size:13.5px;margin-top:4px"},`Account name: ${ONLINE.gcash_name}`):null),
+    el("li",{},"Open GCash and send ", el("b",{},peso(cartTotal())), " to:", el("br"), el("span",{class:"gcnum"}, el("span",{style:"white-space:nowrap"},ONLINE.gcash_number||""), copyBtn), ONLINE.gcash_name?el("div",{class:"muted",style:"font-size:13.5px;margin-top:4px"},`Account name: ${ONLINE.gcash_name}`):null),
     el("li",{},"Type the reference number from your GCash receipt below.")),
     el("label",{class:"fld"},el("span",{},"GCash reference number"),ref));
   form.append(el("label",{class:"fld"},el("span",{},"Name"),name),
@@ -411,60 +484,75 @@ function review(){
     el("label",{class:"fld"},el("span",{},"Notes"),note));
   app.append(form);
 
+  const short=()=>Math.max(0,DMIN()-cartTotal());
+  const submit=el("button",{class:"btn btn-sun btn-block",type:"button"},"Send my order");
   function setMode(m){
-    mode=m; pickOpt.classList.toggle("on",m==="pickup"); delOpt.classList.toggle("on",m==="delivery");
+    FORM.mode=m; pickOpt.classList.toggle("on",m==="pickup"); delOpt.classList.toggle("on",m==="delivery");
     pickOpt.querySelector("input").checked=m==="pickup"; delOpt.querySelector("input").checked=m==="delivery";
-    delBox.classList.toggle("hide",m!=="delivery"); whenLbl.textContent=m==="delivery"?"Delivery time":"Pickup time";
+    delBox.classList.toggle("hide",m!=="delivery"); feeLine.classList.toggle("hide",m!=="delivery"); whenLbl.textContent=m==="delivery"?"Delivery time":"Pickup time";
     payPick.classList.toggle("hide",m==="delivery"); gcBox.classList.toggle("hide",m!=="delivery");
     phoneLbl.textContent=m==="delivery"?"Mobile number (the rider will call this)":"Mobile number";
     phone.placeholder=m==="delivery"?"09XX XXX XXXX":"Mobile number (for loyalty cups)";
+    const s=short(); minTip.classList.toggle("hide",!(m==="delivery"&&s>0)); minTip.innerHTML="";
+    if(s>0) minTip.append(ic("info-circle"), el("span",{}, `Delivery starts at ${peso(DMIN())}. Add ${peso(s)} more to your order, or choose pickup.`));
+    submit.textContent=m==="delivery"?"Send my delivery order":"Send my order";
+    submit.disabled=!openNow()||(m==="delivery"&&s>0);
   }
+  setMode(FORM.mode); setPay(FORM.pay);
 
-  const submit=el("button",{class:"btn btn-sun btn-block",disabled:openNow()?null:"disabled",onclick:async()=>{
+  submit.addEventListener("click",async()=>{
     if(!openNow()) return toast("We're closed for online orders right now");
-    if(!name.value.trim())return toast("Please add your name");
-    const deliv=mode==="delivery";
+    if(!FORM.name.trim()) { name.focus(); return toast("Please add your name"); }
+    const deliv=FORM.mode==="delivery";
     if(deliv){
-      if(addr.value.trim().length<5) return toast("Please add your delivery address");
-      if(phone.value.replace(/[^0-9]/g,"").length<10) return toast("Please add a mobile number the rider can call");
-      if(ref.value.replace(/[^0-9A-Za-z]/g,"").length<6) return toast("Please add your GCash reference number");
+      if(short()>0) return toast(`Delivery starts at ${peso(DMIN())}`);
+      if(FORM.addr.trim().length<5) { addr.focus(); return toast("Please add your delivery address"); }
+      if(!phOk(FORM.phone)) { phone.focus(); return toast("Please add an 11-digit mobile number, like 0917 123 4567"); }
+      if(FORM.ref.replace(/[^0-9A-Za-z]/g,"").length<6) { ref.focus(); return toast("Please add your GCash reference number"); }
     }
     submit.disabled=true; submit.textContent="Sending…";
     const lines=Object.values(CART).map(l=>({menu_id:l.item.id,qty:l.qty,addons:l.addons||[]}));
+    const address=deliv?(FORM.addr.trim()+(FORM.pin?` · Pin: ${pinUrl(FORM.pin)}`:"")):null;
     try{
-      const {data,error}=await sb.rpc("order_page_place_v2",{p_name:name.value.trim(),p_pay:deliv?"gcash":pay,p_items:lines,p_phone:phone.value.trim()||null,p_note:note.value.trim()||null,
-        p_mode:mode,p_when:when.value,p_address:deliv?addr.value.trim():null,p_landmark:deliv?(land.value.trim()||null):null,p_ref:deliv?ref.value.trim():null});
+      const {data,error}=await sb.rpc("order_page_place_v2",{p_name:FORM.name.trim(),p_pay:deliv?"gcash":FORM.pay,p_items:lines,p_phone:FORM.phone.trim()||null,p_note:FORM.note.trim()||null,
+        p_mode:FORM.mode,p_when:FORM.when,p_address:address,p_landmark:deliv?(FORM.land.trim()||null):null,p_ref:deliv?FORM.ref.trim():null});
       if(error) throw error;
-      ORDER={code:data.code,name:name.value.trim(),items:data.items,total:Number(data.total)||cartTotal(),pay:data.pay||(deliv?"gcash":pay),mode:data.mode||mode,when:data.when||"as soon as possible",phone:phone.value.trim()};
-      CART={};
+      ORDER={code:data.code,name:FORM.name.trim(),items:data.items,total:Number(data.total)||cartTotal(),pay:data.pay||(deliv?"gcash":FORM.pay),mode:data.mode||FORM.mode,when:data.when||"as soon as possible",phone:FORM.phone.trim(),at:Date.now()};
+      try{ localStorage.setItem("mugnaDetails",JSON.stringify({name:FORM.name.trim(),phone:FORM.phone.trim(),addr:FORM.addr.trim(),land:FORM.land.trim()})); localStorage.setItem("mugnaLastOrder",JSON.stringify(ORDER)); }catch(_){}
+      FORM.ref=""; FORM.note=""; FORM.pin=null;
+      CART={}; saveCart();
       done();
-    }catch(e){toast("Couldn't send. "+(e.message||e.hint||"Please try again")); submit.disabled=false; submit.textContent="Send my order";}
-  }},"Send my order");
+    }catch(e){toast("Couldn't send. "+(e.message||e.hint||"Please try again")); submit.disabled=false; submit.textContent=deliv?"Send my delivery order":"Send my order";}
+  });
   app.append(submit);
-  app.append(el("button",{class:"btn btn-ghost btn-block",style:"margin-top:10px",onclick:()=>drawMenu()},"Back to menu"));
+  app.append(el("button",{class:"btn btn-ghost btn-block",style:"margin-top:10px",type:"button",onclick:()=>{ drawMenu(); window.scrollTo(0,0); }},"Back to menu"));
 }
 
 function done(){
-  window.scrollTo(0,0);
+  window.scrollTo(0,0); $("#bar").classList.add("hide");
   const app=$("#app"); app.innerHTML="";
+  const deliv=ORDER.mode==="delivery", later=ORDER.when&&ORDER.when!=="as soon as possible";
+  const steps=deliv
+    ? [`We check that your GCash payment came in.`,
+       `We book a Maxim rider${later?` for about ${ORDER.when}`:""} and send your order out.`,
+       `The rider calls ${ORDER.phone||"you"} when they're close. Please pay them the delivery fee.`]
+    : [later?`We'll have it ready for ${ORDER.when}.`:`We start making it now.`,
+       ORDER.pay==="gcash"?"Show this code and your GCash receipt at the counter.":"Show this code at the counter and pay when you collect."];
   app.append(el("div",{class:"thanks"},
     el("div",{class:"te"},ic("circle-check")),
     el("h2",{},"Order received!"),
-    el("p",{},ORDER.mode==="delivery"?"Your order code:":(ORDER.when&&ORDER.when!=="as soon as possible"?`Pickup at ${ORDER.when}. Show this code at the counter:`:"Show this code at the counter when your name is called:")),
+    el("p",{},"Your order code"),
     el("div",{class:"code"},ORDER.code),
-    el("div",{class:"who"},ORDER.name),
+    el("div",{class:"who"},`${ORDER.name} · ${deliv?"Delivery":"Pickup"}`),
     el("div",{class:"amt"},peso(ORDER.total)),
-    ORDER.mode==="delivery"
-      ? el("div",{class:"note"}, ic("motorbike"), el("span",{}, `We'll check your GCash payment, then book a Maxim rider${ORDER.when&&ORDER.when!=="as soon as possible"?` for about ${ORDER.when}`:""}. The rider will call ${ORDER.phone||"you"} when they're close. Please pay the rider's delivery fee when your order arrives.`))
-      : el("div",{class:"note"}, ic(ORDER.pay==="gcash"?"device-mobile":"cash"), el("span",{}, ORDER.pay==="gcash"
-      ? "You marked this as paid via GCash. Please have your receipt ready for our staff to check."
-      : "Please pay at the counter when you collect. See you soon!"))));
+    el("div",{class:"note"}, ic(deliv?"motorbike":"clock"), el("ol",{class:"next"}, ...steps.map(s=>el("li",{},s))))));
+  if(deliv) app.append(el("a",{class:"fb",style:"margin-top:14px",href:FB_URL,target:"_blank",rel:"noopener"},ic("brand-facebook"),"Questions? Message us on Facebook"));
   // while you wait
   const tabsWrap=el("div",{});
   const seg=el("div",{class:"seg"});
   const panes={};
   [["game","Play","device-gamepad-2"],["follow","Follow","heart"],["feedback","Feedback","star"]].forEach(([k,label,icn],i)=>{
-    const b=el("button",{class:i===0?"on":"",onclick:()=>{[...seg.children].forEach(c=>c.classList.remove("on"));b.classList.add("on");Object.entries(panes).forEach(([kk,p])=>p.classList.toggle("hide",kk!==k)); if(k==="game")startGame();}},ic(icn),label);
+    const b=el("button",{class:i===0?"on":"",type:"button",onclick:()=>{[...seg.children].forEach(c=>c.classList.remove("on"));b.classList.add("on");Object.entries(panes).forEach(([kk,p])=>p.classList.toggle("hide",kk!==k)); if(k==="game")startGame();}},ic(icn),label);
     seg.append(b);
   });
   tabsWrap.append(el("h3",{class:"wait-h"},"While you wait"),seg);
@@ -473,6 +561,7 @@ function done(){
   tabsWrap.append(panes.game,panes.follow,panes.feedback);
   app.append(tabsWrap);
   app.append(el("a",{class:"loyal",href:LOYALTY_URL}, el("span",{class:"li"},ic("coffee")), el("div",{},el("b",{},"Check my loyalty cups"),el("small",{},"10 cups = 1 free drink")), el("span",{class:"go"},"›")));
+  app.append(el("button",{class:"btn btn-ghost btn-block",style:"margin-top:14px",type:"button",onclick:()=>{ drawMenu(); window.scrollTo(0,0); }},"Back to the menu"));
   startGame();
 }
 
@@ -480,7 +569,7 @@ function done(){
 function followPane(){
   const c=el("div",{class:"card center"});
   c.append(el("div",{class:"bigicon"},ic("heart")),el("p",{class:"muted"},"For updates, new drinks and treats:"),
-    el("a",{class:"fb",href:FB_URL,target:"_blank"}, "Follow Mugnâ on Facebook"));
+    el("a",{class:"fb",href:FB_URL,target:"_blank",rel:"noopener"}, ic("brand-facebook"), "Follow Mugnâ Coffee Bar on Facebook"));
   return c;
 }
 
