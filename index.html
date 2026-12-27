@@ -1779,7 +1779,7 @@ const isStaff  = ()=> !isOwner();
 const SECTIONS = [
   {id:"apphome",       label:"Home",               render:renderAppHome, staff:true},
   {id:"dashboard",     label:"Dashboard",          render:renderDashboard},
-  {id:"quicklog",      label:"Log expense",        render:renderQuickLog},
+  {id:"quicklog",      label:"Log expense",        render:renderQuickLog, staff:true},   // staff too (Dec 28): their entries save as pending for the owner
   {id:"pos",           label:"POS",                render:renderPOS, staff:true},
   {id:"salessummary",  label:"Sales Summary",      render:renderSalesSummary},
   {id:"reconciliation",label:"Reconciliation",     render:renderReconciliation, staff:true},
