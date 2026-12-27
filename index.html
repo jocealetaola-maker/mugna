@@ -1570,6 +1570,7 @@ html.glass .app-ico .ai-sq{box-shadow:0 10px 20px -12px var(--c2),inset 0 1px 0 
 <script src="low-flags.js"></script>
 <script src="shopping-list.js"></script>
 <script src="debt.js"></script>
+<script src="safe.js"></script>
 <script>
 /* ============================================================
    CONFIG
@@ -1777,6 +1778,10 @@ const isStaff  = ()=> !isOwner();
 
 /* ---------- Sections & Navigation (left sidebar) ---------- */
 // staff:true = staff can open it. staffOnly:true = only shown to staff.
+/* OPEX bag off in the POS (Cel, Dec 28 2026): "Just remove opex bag from the pos for now. We'll keep track of the opex manually."
+   OPEX bills are paid from the Safe instead. Old OPEX bag entries stay in the data and on the OPEX bag page. Set to false to bring it back. */
+const OPEX_BAG_OFF = true;
+const opexBagOn = () => !OPEX_BAG_OFF;
 const SECTIONS = [
   {id:"apphome",       label:"Home",               render:renderAppHome, staff:true},
   {id:"dashboard",     label:"Dashboard",          render:renderDashboard},
@@ -1787,6 +1792,7 @@ const SECTIONS = [
   {id:"debt",          label:"Tabs",               render:(r,s)=>typeof renderDebt==="function"?renderDebt(r,s):r.append(el("div",{class:"card"},"Tabs need the internet to load. Reload when you're back online.")), staff:true},
   {id:"finance",       label:"Sales vs Expenses",  render:renderFinance},
   {id:"opexplan",      label:"OPEX bag",           render:renderOpexPlan},
+  {id:"safe",          label:"Safe",               render:(r,s)=>typeof renderSafe==="function"?renderSafe(r,s):r.append(el("div",{class:"card"},"The Safe needs the internet to load. Reload when you're back online."))},
   {id:"expenses",      label:"Expense Ledger",     render:renderExpenses},
   {id:"balancesheet",  label:"Where the money is", render:renderBalanceSheet},
   {id:"books",         label:"Owner money",        render:renderBooks},
@@ -1821,7 +1827,7 @@ const SECTIONS = [
 const GROUPS = [
   {id:"dash", short:"Home",     name:"Home",          icon:"grid",    items:["apphome","dashboard","quicklog"]},
   {id:"sales", short:"Sales",    name:"Sales",              icon:"receipt", items:["pos","debt","reconciliation"]},
-  {id:"money", short:"Money",   name:"Money",              icon:"coin",    items:["expenses","opexplan","balancesheet","gcashcheck","books","profit"]},
+  {id:"money", short:"Money",   name:"Money",              icon:"coin",    items:["expenses",...(OPEX_BAG_OFF?[]:["opexplan"]),"safe","balancesheet","gcashcheck","books","profit"]},
   {id:"team", short:"Team",    name:"Team",               icon:"people",  items:["myweek","shifts","staffroster","payroll","camera"]},
   {id:"products", short:"Products", name:"Products",           icon:"cup",     items:["invcheck","menu","addons","inventory","stockcount","shopping"]},
   {id:"reports", short:"Reports",  name:"Reports",            icon:"chart",   items:["salessummary","finance","analytics","bizhealth","custfeedback"]},
@@ -5111,7 +5117,7 @@ function registerMovesList(sh){   // shown in the clock-out count
 const moneyGap = () => { const v=Number((cfg().money_alerts||{}).gap); return v>0 ? v : 200; };
 const moneyLog = () => Array.isArray(cfg().money_log) ? cfg().money_log : [];
 const r2m = n => Math.round((Number(n)||0)*100)/100;
-const ML_ACCT = {Cash:"Cash register", GCash:"GCash", Bank:"Bank"};
+const ML_ACCT = {Cash:"Cash register", GCash:"GCash", Bank:"Bank", Safe:"Safe"};
 /* Does this café use a bank account? Settings → "This café has a bank account" decides; until it is set,
    yes only if bank was used for an expense or a sale in the last 120 days. No bank → bank choices are hidden. */
 function cafeHasBank(){
@@ -5164,7 +5170,13 @@ const waitingMoves = () => moneyLog().filter(x=>x.status==="waiting" && ["owner_
 function moneyOutOfShift(sh){
   const list = sh.virtual ? ownerItems(sh,"move")
     : [...moneyLog().filter(x=>x.shift_id && x.shift_id===sh.id && !x.closing && x.from==="Cash" && ["owner_took","move"].includes(x.kind) && x.status!=="dismissed"), ...untaggedOn(sh,"move")];
-  return list.reduce((a,x)=>a+Number(x.amount||0),0);
+  return list.filter(x=>x.from==="Cash").reduce((a,x)=>a+Number(x.amount||0),0);
+}
+/* cash brought back into the drawer during a shift (from the Safe): the clock-out count expects it in */
+function moneyIntoShift(sh){
+  const list = sh.virtual ? ownerItems(sh,"move")
+    : [...moneyLog().filter(x=>x.shift_id && x.shift_id===sh.id && !x.closing && x.to==="Cash" && x.kind==="move" && x.status!=="dismissed"), ...untaggedOn(sh,"move")];
+  return list.filter(x=>x.to==="Cash").reduce((a,x)=>a+Number(x.amount||0),0);
 }
 
 /* ---------- owner: entries waiting for the books ---------- */
@@ -5226,9 +5238,9 @@ function closingHandoff({day, counted, shiftId, name}){
     const fl=num(Math.min(lastFloatAmount()||0, counted).toFixed(2));
     // tonight's OPEX bag: the daily set-aside minus what already went in today
     const oPlan=opexPlan(), bagTarget=opexTargetFor(day,oPlan), bagBefore=opexDroppedFor(day,oPlan), bagDue=opexDueFor(day,oPlan), bagCarry=opexCarryInto(day,oPlan);
-    const showBag=bagTarget>0||bagCarry>0;
+    const showBag=opexBagOn() && (bagTarget>0||bagCarry>0);
     const bagFits=r2m(Math.max(0, Math.min(bagDue, counted-(parseFloat(fl.value)||0))));
-    const safe=num(), bag=num(bagDue>0?bagFits.toFixed(2):null), own=num(), bank=num();
+    const safe=num(), bag=num(showBag&&bagDue>0?bagFits.toFixed(2):null), own=num(), bank=num();
     const bagBox=el("div",{class:"opex-due"});
     const bagLine=()=>{ if(!showBag) return;
       const put=r2m(bag.value), short=r2m(Math.max(0,bagDue-put)); bagBox.innerHTML="";
@@ -5261,12 +5273,13 @@ function closingHandoff({day, counted, shiftId, name}){
     };
     [fl,safe,bag,own,bank,gBal].forEach(i=>i.addEventListener("input",recalc)); noG.addEventListener("change",recalc);
     bag.addEventListener("input",bagLine); recalc(); bagLine();
-    const fillRest=el("button",{type:"button",class:"btn btn-ghost btn-sm",style:"margin-top:6px",onclick:()=>{ const r=rest(); if(r>0){ safe.value=r2m((parseFloat(safe.value)||0)+r).toFixed(2); recalc(); } }},"Put the rest in the safe");
+    const fillRest=el("button",{type:"button",class:"btn btn-ghost btn-sm",style:"margin-top:6px",onclick:()=>{ const r=rest(); if(r>0){ safe.value=r2m((parseFloat(safe.value)||0)+r).toFixed(2); recalc(); } }},"Put the rest in the Safe");
     openModal({title:"Close the drawer",body:el("div",{},
         el("p",{class:"muted",style:"margin-top:0"},`You counted ${peso(counted)}. Say what stays for tomorrow and where the rest goes. This keeps the café's money total true.`),
         field(`Leave in the drawer for tomorrow (${fmtDate(nextDay)})`, fl, "Saved as tomorrow's float."),
         showBag?bagBox:null,
-        el("div",{class:"form-row"}, field("Put in the OPEX bag",bag,showBag?"Still the café's money. Not an expense.":""), field("Kept in the café safe",safe)),
+        opexBagOn() ? el("div",{class:"form-row"}, field("Put in the OPEX bag",bag,showBag?"Still the café's money. Not an expense.":""), field("Put in the Safe",safe,isOwner()?"Still the café's money.":"Still the café's money. An owner confirms it."))
+          : field("Keep in the Safe",safe,isOwner()?"Still the café's money.":"Still the café's money. An owner confirms it."),
         el("div",{class:"form-row"}, field("Handed to an owner",own), field("Who",who)),
         cafeHasBank()?field("Deposited to the bank",bank):null,
         left, fillRest,
@@ -5292,6 +5305,7 @@ function closingHandoff({day, counted, shiftId, name}){
             // 2. owner / bank: into the books now, or waiting for the owner
             if(v.own>0) entries.push(await moneyMoveEntry({kind:"owner_took", from:"Cash", amount:v.own, who:String(who.value).trim(), day, closing:true, shift_id:shiftId, note:`${note}: handed to ${String(who.value).trim()}`}));
             if(v.bank>0) entries.push(await moneyMoveEntry({kind:"move", from:"Cash", to:"Bank", amount:v.bank, day, closing:true, shift_id:shiftId, note:`${note}: bank deposit`}));
+            if(v.safe>0) entries.push(await moneyMoveEntry({kind:"move", from:"Cash", to:"Safe", amount:v.safe, day, closing:true, shift_id:shiftId, note:`${note}: put in the Safe`}));
             // 3. GCash check
             if(!noG.checked){
               const d=exp?r2m(g-exp.expected):null;
@@ -5317,7 +5331,7 @@ function closingHandoff({day, counted, shiftId, name}){
 
 /* ---------- Money out: every peso that leaves needs a reason ---------- */
 function moneyOutModal(preset){
-  const kinds=[["expense","🧾 Paid for something"],["owner","👤 An owner took it"],...(cafeHasBank()?[["bank","🏦 Put in the bank"]]:[]),["swap","🔁 Customer GCash cash-in / out"],["change","🪙 Took back my change money"]];
+  const kinds=[["expense","🧾 Paid for something"],["owner","👤 An owner took it"],...(isOwner()&&typeof safeMoveModal==="function"?[["safe","🔒 Put in the Safe"]]:[]),...(cafeHasBank()?[["bank","🏦 Put in the bank"]]:[]),["swap","🔁 Customer GCash cash-in / out"],["change","🪙 Took back my change money"]];
   let kind=preset||"expense";
   const seg=el("div",{class:"seg",style:"margin-bottom:12px;flex-wrap:wrap"});
   const amt=el("input",{class:"input big-input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"₱ amount"});
@@ -5333,7 +5347,7 @@ function moneyOutModal(preset){
       el("div",{class:"form-row"},field("Amount",amt),field("Taken from",from)), field("Who took it",who), field("Why",why));
     else if(kind==="bank") body.append(el("p",{class:"muted",style:"margin-top:0"},"Café money moved into the bank. Nothing was spent."),
       el("div",{class:"form-row"},field("Amount",amt),field("Taken from",from)), field("Note",why));
-    else body.append(el("p",{class:"muted",style:"margin-top:0"}, kind==="expense"?"Opens the expense form. A reason and a category are needed.":kind==="swap"?"Opens the GCash cash-in / cash-out form.":"Opens the change money form."));
+    else body.append(el("p",{class:"muted",style:"margin-top:0"}, kind==="expense"?"Opens the expense form. A reason and a category are needed.":kind==="swap"?"Opens the GCash cash-in / cash-out form.":kind==="safe"?"Cash kept in the Safe for safe keeping. Nothing was spent. Owners only.":"Opens the change money form."));
   };
   draw();
   openModal({title:"Money out",body:el("div",{},seg,body),footer:bk=>[
@@ -5342,6 +5356,7 @@ function moneyOutModal(preset){
       if(kind==="expense"){ bk.remove(); return quickExpense(); }
       if(kind==="swap"){ bk.remove(); return openSwapModal(); }
       if(kind==="change"){ bk.remove(); return registerMoveModal(); }
+      if(kind==="safe"){ bk.remove(); return safeMoveModal("in"); }
       const a=parseFloat(amt.value); if(!(a>0)) return toast("Enter the amount","bad");
       if(!why.value.trim()) return toast(kind==="owner"?"Say why it was taken":"Add a short note","bad");
       if(kind==="owner" && !String(who.value||"").trim()) return toast("Say who took it","bad");
@@ -5555,7 +5570,7 @@ function expenseReportData(from,to,incl,src,partner,cat){
   if(cat&&cat!=="all") rows=rows.filter(e=>(e.category||"")===cat);
   rows=rows.filter(e=>{ const st=(e.status||"approved").toLowerCase(); return st==="approved"||(incl&&st!=="approved"); });
   rows.sort((a,b)=>day(a)<day(b)?-1:day(a)>day(b)?1:0);
-  const paidFrom=e=>e.source==="Personal"?"Personal money":e.source==="Advance"?"Cash held by partner":e.source==="GCash"?"GCash":e.source==="Bank"?"Bank":"Cash register";
+  const paidFrom=e=>e.source==="Personal"?"Personal money":e.source==="Advance"?"Cash held by partner":e.source==="GCash"?"GCash":e.source==="Bank"?"Bank":e.source==="Safe"?"Safe":"Cash register";
   return rows.map(e=>({date:day(e),supplier:e.supplier||"",desc:e.description||"",cat:e.category||"Uncategorised",from:paidFrom(e),source:e.source||"Business",partner:e.partner_name||"",status:(e.status||"approved"),amount:Math.round(Number(e.amount||0)*100)/100,receipt:e.receipt_url||""}));
 }
 async function exportInvestorReport(from,to,incl,src,partner,cat){
@@ -5594,7 +5609,7 @@ function investorReportModal(){
   const all=(State.data.expenses||[]).map(e=>(e.spent_at||localISO(e.created_at)).slice(0,10)).sort();
   const f=el("input",{class:"input",type:"date",value:all[0]||""}), t=el("input",{class:"input",type:"date",value:todayISO()});
   const inc=el("input",{type:"checkbox"});
-  const srcS=el("select",{class:"input"},...[["all","Any"],["Personal","Personal money (partners)"],["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Advance","Cash held by a partner"]].map(([v,l])=>el("option",{value:v},l)));
+  const srcS=el("select",{class:"input"},...[["all","Any"],["Personal","Personal money (partners)"],["Business","Cash register"],["Safe","Safe"],["GCash","GCash"],["Bank","Bank"],["Advance","Cash held by a partner"]].map(([v,l])=>el("option",{value:v},l)));
   const pNames=[...new Set([...(State.data.partners||[]).map(p=>p.name),...(State.data.expenses||[]).map(e=>e.partner_name).filter(Boolean)])];
   const parS=el("select",{class:"input"},el("option",{value:"all"},"Anyone"),...pNames.map(n=>el("option",{value:n},n)));
   const catS=el("select",{class:"input"},el("option",{value:"all"},"All categories"),...[...new Set((State.data.expenses||[]).map(e=>e.category).filter(Boolean))].sort().map(c=>el("option",{value:c},c)));
@@ -5800,7 +5815,7 @@ function expBulkBar(rows, redraw){
   const sel=(opts,ph)=>el("select",{class:"input"},el("option",{value:""},ph),...opts.map(([v,l])=>el("option",{value:v},l)));
   const cat=sel(cats.map(c=>[c,c]),"Category: no change");
   const sup=el("input",{class:"input",placeholder:"Supplier: no change",maxLength:80});
-  const src=sel(noBank([["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"],["Advance","Cash with a partner"]]),"Paid from: no change");
+  const src=sel(noBank([["Business","Cash register"],...(isOwner()?[["Safe","Safe"]]:[]),["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"],["Advance","Cash with a partner"]]),"Paid from: no change");
   const par=sel((State.data.partners||[]).map(p=>[p.id,p.name]),"Which partner?");
   const st=sel([["approved","Approved"],["pending","Pending"],["rejected","Rejected"]],"Status: no change");
   const parWrap=el("div",{class:"hide"},par);
@@ -5861,6 +5876,7 @@ function renderPOS(root){
     el("div",{class:"pa-tools"},
       el("button",{class:"btn btn-ghost btn-med",onclick:openFloatModal},"💵 Float"),
       el("button",{class:"btn btn-ghost btn-med",onclick:moneyOutModal},"➖ Money out"),
+      typeof safeMoveModal==="function"&&State.acct.installed&&State.acct.start_date?el("button",{class:"btn btn-ghost btn-med",title:"An owner moves cash from the register to the Safe",onclick:()=>safeMoveModal("in")},"🔒 Transfer to Safe"):null,
       State.has09?el("button",{class:"btn btn-ghost btn-med",onclick:openSwapModal},"🔁 GCash In/Out"):null,
       State.v>=27?el("button",{class:"btn btn-ghost btn-med",onclick:()=>registerMoveModal()},"🪙 Change money"):null,
       canWrite()?el("button",{class:"btn btn-ghost btn-med",title:"Change tonight's online order hours",onclick:todayHoursModal},"🕒 "+ooHoursLabel()):null,
@@ -6162,6 +6178,7 @@ async function clockIn(){
   }
   try{ await ins("shifts",row); await refresh("shifts");
        if(State.section) go(State.section);
+       if(typeof safeOpeningCount==="function") setTimeout(()=>safeOpeningCount(name, handed), 400);
        toast(handed ? `${name} clocked in and takes over the register from the owner shift (${peso(handed.calc.expected)} expected)` : name+" clocked in","ok"); }catch(e){ toast(e.message,"bad"); }
 }
 
@@ -6219,7 +6236,8 @@ async function clockOut(id,name,checked){
     calc.partner_back?el("div",{},el("span",{},"+ Old partner cash returned"),el("span",{class:"mono"},peso(calc.partner_back))):null,
     calc.change_money?el("div",{},el("span",{},calc.change_money>0?"+ Change money added by staff":"− Change money taken back"),el("span",{class:"mono"},peso(Math.abs(calc.change_money)))):null,
     calc.opex_bag?el("div",{},el("span",{},"− Cash moved to the OPEX bag"),el("span",{class:"mono"},peso(calc.opex_bag))):null,
-    calc.money_out?el("div",{},el("span",{},"− Cash handed out (owner / bank)"),el("span",{class:"mono"},peso(calc.money_out))):null,
+    calc.money_out?el("div",{},el("span",{},"− Cash handed out (owner / bank / Safe)"),el("span",{class:"mono"},peso(calc.money_out))):null,
+    calc.money_in?el("div",{},el("span",{},"+ Cash back from the Safe"),el("span",{class:"mono"},peso(calc.money_in))):null,
     el("div",{class:"total"},el("span",{},"Expected in register"),el("span",{class:"mono"},peso(calc.expected))));
   function upd(){
     out.innerHTML=""; const v=parseFloat(cashIn.value); if(isNaN(v)) return;
@@ -6719,9 +6737,9 @@ function renderBalanceSheet(root){
       const bs=await acctCall("rpc_balance_sheet",{p_as_of:asOf});
       box.innerHTML="";
       const A=bs.assets||[], L=bs.liabilities||[], E=bs.equity||[];
-      const cash=sumOf(A,["1000"]), gcash=sumOf(A,["1010"]), bank=sumOf(A,["1020"]), withP=sumOf(A,["1030"]), onHand=cash+gcash+bank+withP;
+      const cash=sumOf(A,["1000"]), safeAmt=sumOf(A,["1005"]), gcash=sumOf(A,["1010"]), bank=sumOf(A,["1020"]), withP=sumOf(A,["1030"]), onHand=cash+safeAmt+gcash+bank+withP;
       const stock=sumOf(A,["1200"]);
-      const otherA=A.filter(r=>!["1000","1010","1020","1030","1200"].includes(r.code));
+      const otherA=A.filter(r=>!["1000","1005","1010","1020","1030","1200"].includes(r.code));
       const putIn=sumOf(E,["3000","3050","3100"]), takenOut=-sumOf(E,["3200"]), retained=sumOf(E,["3900"]);
       const profit=Number(bs.earnings_to_date||0)+retained;
       const has=Number(bs.total_assets), owes=Number(bs.total_liabilities), owners=Number(bs.total_equity);
@@ -6738,10 +6756,10 @@ function renderBalanceSheet(root){
         el("span",{class:"ok"}, bs.balanced?"✓ These add up":"⚠ These do not add up yet")));
 
       box.append(el("div",{class:"snap-grid"},
-        card("Money you can spend", onHand, "Register, GCash, bank, and cash sitting in the OPEX bag.", [["Cash register",cash,["1000"]],["GCash",gcash,["1010"]],["Bank",bank,["1020"]],...(withP?[["Old cash still with a partner",withP,["1030"]]]:[])],
+        card("Money you can spend", onHand, "Register, Safe, GCash, bank, and cash sitting in the OPEX bag.", [["Cash register",cash,["1000"]],...(safeAmt?[["Safe",safeAmt,["1005"]]]:[]),["GCash",gcash,["1010"]],["Bank",bank,["1020"]],...(withP?[["Old cash still with a partner",withP,["1030"]]]:[])],
           el("div",{},
             (typeof debtTotal==="function"&&debtTotal()>0)?el("div",{class:"help",style:"margin-top:8px"},`People still owe ${peso(debtTotal())} on tabs. It isn't counted here until it's paid.`):null,
-            opexBagTotals(opexPlan()).left>0?el("div",{class:"help",style:"margin-top:8px"},`${peso(opexBagTotals(opexPlan()).left)} of this cash is in the OPEX bag, not in the drawer. It is still the café's. Putting it in the bag was not an expense and not money taken home.`):null,
+            opexBagOn()&&opexBagTotals(opexPlan()).left>0?el("div",{class:"help",style:"margin-top:8px"},`${peso(opexBagTotals(opexPlan()).left)} of this cash is in the OPEX bag, not in the drawer. It is still the café's. Putting it in the bag was not an expense and not money taken home.`):null,
             State.v>=22&&asOf===todayISO()?el("div",{class:"match-note"}, el("span",{},"Doesn't match what you really have?"),
             el("span",{style:"display:flex;gap:6px;flex-wrap:wrap"}, el("button",{class:"btn btn-ghost btn-sm",onclick:()=>countMoneyModal({},()=>load())},"Count money"),
               el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("gcashcheck")},"GCash check"))):null)),
@@ -6905,7 +6923,7 @@ function renderExpenses(root){
   root.append(el("div",{class:"section-head filters"},
     el("div",{class:"kbar"},
       periodFilter(EXP_F, ()=>go("expenses"), [["all","All time"]]),
-      sel("src",[["all","Paid from: any"],["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"],...((State.data.expenses||[]).some(e=>e.source==="Advance")?[["Advance","Old partner cash"]]:[])]),
+      sel("src",[["all","Paid from: any"],["Business","Cash register"],...((State.data.expenses||[]).some(e=>e.source==="Safe")||isOwner()?[["Safe","Safe"]]:[]),["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"],...((State.data.expenses||[]).some(e=>e.source==="Advance")?[["Advance","Old partner cash"]]:[])]),
       sel("partner",[["all","Paid by: anyone"],...[...new Set([...(State.data.partners||[]).map(p=>p.name),...(State.data.expenses||[]).map(e=>e.partner_name).filter(Boolean)])].map(n=>[n,"Paid by "+n])]),
       sel("cat",[["all","All categories"],...cats.map(c=>[c,c])]),
       sel("status",[["all","Any status"],["approved","Approved"],["pending","Pending"],["rejected","Rejected"]]),
@@ -7184,7 +7202,7 @@ function renderQuickLog(root){
   }
   function askPaid(){
     qlDraftSet(x,"paid");
-    const bagLeft=opexBagTotals(opexPlan()).left;
+    const bagLeft=opexBagOn()?opexBagTotals(opexPlan()).left:0;
     const opts=[["💵 Café cash","Business"],...(bagLeft>0?[[`👜 OPEX bag (${peso(bagLeft)})`,"Bag"]]:[]),["📱 Café GCash","GCash"],...(cafeHasBank()?[["🏦 Café bank","Bank"]]:[])];
     const mine=activePartners().find(p=>p.name&&me&&p.name.toLowerCase()===me.toLowerCase());
     if(mine) opts.push(["👛 My own money","Personal"]);
@@ -7269,7 +7287,7 @@ function quickExpenseClassic(){
   const date=el("input",{class:"input",type:"date",value:qSh?shiftDay(qSh):todayISO()});
   const amt=el("input",{class:"input",type:"number",step:"0.01",placeholder:"₱"});
   const cat=el("select",{class:"input"}, el("option",{value:"",disabled:true,selected:true},"Choose a category"), ...expenseCategories().map(c=>el("option",{value:c},c)));
-  const bagLeft=opexBagTotals(opexPlan()).left;
+  const bagLeft=opexBagOn()?opexBagTotals(opexPlan()).left:0;
   const src=el("select",{class:"input"}, el("option",{value:"Business"},"Cash register"), ...(bagLeft>0?[el("option",{value:"Bag"},`OPEX bag (${peso(bagLeft)} in it)`)]:[]), el("option",{value:"GCash"},"GCash"));
   const notes=el("input",{class:"input",placeholder:"What was it for? (needed)"});
   const photo=el("input",{class:"input",type:"file",accept:"image/*,application/pdf",capture:"environment"});
@@ -7320,7 +7338,7 @@ const XW_ING_ICON=[[/milk|cream|condensed|evap/i,"milk"],[/bean|coffee|espresso|
   [/choco|cocoa|tablea|cinnamon/i,"cookie"],[/sugar|salt|powder|flour|egg|butter/i,"flask"],[/.*/,"package"]];
 const xwIcon=(list,txt)=>{ const n=(list.find(([re])=>re.test(String(txt||"")))||[0,"package"])[1]; return window.DrawnIcons?DrawnIcons.icon(n):el("span",{}); };
 function quickExpense(){
-  const qSh=myOpenShift(), bagLeft=opexBagTotals(opexPlan()).left;
+  const qSh=myOpenShift(), bagLeft=opexBagOn()?opexBagTotals(opexPlan()).left:0;
   const X={step:"cat", cat:"", lines:[], cur:null, amount:"", src:"Business", notes:"", file:null, q:""};
   const body=el("div",{class:"xw"}), foot=el("div",{class:"xw-foot"});
   const back=openModal({title:"Log an expense", body:el("div",{},body), footer:()=>[foot]});
@@ -7440,7 +7458,7 @@ function approveExpense(e){
   go2();
 }
 
-function editExpense(e){
+function editExpense(e, opts={}){
   const date=el("input",{class:"input",type:"date",value:(e?.spent_at||todayISO()).slice(0,10)});
   const supplier=el("input",{class:"input",value:e?.supplier||"",placeholder:"Store / vendor"});
   const desc=el("input",{class:"input",value:e?.description||"",placeholder:"What was it for?"});
@@ -7449,7 +7467,8 @@ function editExpense(e){
   const amt=el("input",{class:"input",type:"number",step:"0.01",value:e?.amount??"",placeholder:"₱"});
   if(e) amt.dataset.touched="1";
   amt.addEventListener("input",()=>{ amt.dataset.touched="1"; });
-  const src=el("select",{class:"input"}, ...[...noBank([["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"]],e?.source),...(e?.source==="Advance"?[["Advance","Old: cash a partner was holding"]]:[])].map(([v,l])=>el("option",{value:v,selected:(e?.source||"Business")===v},l)));
+  const src0=e?.source||opts.source||"Business";
+  const src=el("select",{class:"input"}, ...[...noBank([["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"]],e?.source),...(isOwner()||src0==="Safe"?[["Safe","Safe"]]:[]),...(e?.source==="Advance"?[["Advance","Old: cash a partner was holding"]]:[])].map(([v,l])=>el("option",{value:v,selected:src0===v},l)));
   const partner=el("select",{class:"input"}, el("option",{value:""},"Which partner?"), ...(State.data.partners||[]).filter(p=>activePartners().includes(p)||e?.partner_id===p.id).map(p=>el("option",{value:p.id,selected:e?.partner_id===p.id},p.name)));
   const pWrap=field("Paid by", partner, "");
   const pHelp=pWrap.querySelector(".help")||pWrap.appendChild(el("div",{class:"help"}));
@@ -7473,6 +7492,7 @@ function editExpense(e){
         const row={spent_at:date.value, supplier:supplier.value.trim(), description:desc.value.trim(), category:cat.value, amount:a, source:src.value,
                    status:isOwner()?"approved":(e?.status||"pending")};
         if(src.value==="Advance"&&!partner.value) return toast("Choose which partner had the cash","bad");
+        if(src.value==="Safe"&&!isOwner()) return toast("Only an owner can pay from the Safe","bad");
         if(State.acct.installed||src.value==="Advance"){ const p=(State.data.partners||[]).find(x=>x.id===partner.value); const withP=["Personal","Advance"].includes(src.value)&&p;
           row.partner_id = withP ? p.id : null; row.partner_name = withP ? p.name : null; }
         if(State.v>=11){ const items=pe?pe.getItems():[]; row.purchase_items=items; row.needs_items=isStockCategory(cat.value) && !items.length && !!e?.needs_items; }
@@ -7932,7 +7952,7 @@ function openOwnerMoneyModal(kind, pre={}){
   if(!ownerTok()){ promptPIN(tok=>{ State.acct.ownerToken=tok; openOwnerMoneyModal(kind, pre); }); return; }
   const isIn=kind!=="out";
   const d=el("input",{class:"input",type:"date",value:todayISO()}), a=el("input",{class:"input",type:"number",step:"0.01",min:"0",placeholder:"₱"});
-  const mth=el("select",{class:"input"}, ...noBank([["Cash","Cash register"],["GCash","GCash"],["Bank","Bank"]]).map(([v,l])=>el("option",{value:v},l)));
+  const mth=el("select",{class:"input"}, ...[...noBank([["Cash","Cash register"],["GCash","GCash"],["Bank","Bank"]]),...(!isIn&&typeof safeMoveModal==="function"?[["Safe","Safe"]]:[])].map(([v,l])=>el("option",{value:v,selected:pre.method===v},l)));
   const x=el("input",{class:"input",placeholder:isIn?"e.g. Top-up to cover rent":"e.g. Took cash home"});
   if(pre.amount) a.value=Number(pre.amount).toFixed(2);
   if(pre.note) x.value=pre.note;
@@ -7947,7 +7967,7 @@ function openOwnerMoneyModal(kind, pre={}){
         try{
           const r=await acctCall(isIn?"rpc_owner_contribution":"rpc_owner_withdrawal",{p_date:d.value,p_amount:v,p_method:mth.value,p_partner:null,p_desc:x.value});
           bk.remove(); toast(r&&r.warning?r.warning:(isIn?`Owner money added · ${peso(v)}`:`Owner withdrawal recorded · ${peso(v)}`), r&&r.warning?"bad":"ok");
-          if(["balancesheet","books","finance","profit"].includes(State.section)) go(State.section);
+          if(["balancesheet","books","finance","profit","safe"].includes(State.section)) go(State.section);
         }catch(e){ toast(e.message,"bad"); }
       }},isIn?"Add owner money":"Record withdrawal")]});
 }
@@ -8281,7 +8301,7 @@ function ownerIndex(){
   (D.sales||[]).filter(loose).forEach(s=>add("sale",s,s.sold_at||s.created_at));
   (D.expenses||[]).filter(loose).forEach(e=>add("expense",e,e.created_at));
   (D.cash_swaps||[]).filter(loose).forEach(x=>add("swap",x,x.created_at));
-  ml.filter(x=>!x.shift_id && !x.closing && x.from==="Cash" && ["owner_took","move"].includes(x.kind) && x.status!=="dismissed").forEach(x=>add("move",x,x.at));
+  ml.filter(x=>!x.shift_id && !x.closing && (x.from==="Cash"||(x.to==="Cash"&&x.kind==="move")) && ["owner_took","move"].includes(x.kind) && x.status!=="dismissed").forEach(x=>add("move",x,x.at));
   items.sort((a,b)=>a.t-b.t);
   const onShift=new Map(), free=[];
   items.forEach(it=>{ const h=drawerHolderAt(it.t);
@@ -8357,7 +8377,8 @@ async function countOwnerShift(b){
     line("− Cash expenses on the owner shift",calc.cash_expenses),
     calc.swap_in?line("+ GCash cash-in (cash received)",calc.swap_in):null,
     calc.swap_out?line("− GCash cash-out (cash given)",calc.swap_out):null,
-    calc.money_out?line("− Cash handed out (owner / bank)",calc.money_out):null,
+    calc.money_out?line("− Cash handed out (owner / bank / Safe)",calc.money_out):null,
+    calc.money_in?line("+ Cash back from the Safe",calc.money_in):null,
     el("div",{class:"total"},el("span",{},"Expected in register"),el("span",{class:"mono"},peso(calc.expected))));
   cashIn.addEventListener("input",()=>{ out.innerHTML=""; const v=parseFloat(cashIn.value); if(isNaN(v)) return;
     const d=Math.round((v-calc.expected)*100)/100, r=resultOf(d);
@@ -8449,10 +8470,10 @@ function expectedCashForShift(sh){
   const av=State.v>=13?advancesOfShift(sh):[], avOut=advOut(av), avBack=advBack(av);
   const chg=State.v>=27?movesNet(movesOfShift(sh)):0;
   const bag=(opexPlan().saved||[]).filter(s=>s.shift_id===sh.id && !s.expense_id).reduce((a,s)=>a+Number(s.amount||0),0);
-  const mOut=moneyOutOfShift(sh);
+  const mOut=moneyOutOfShift(sh), mIn=moneyIntoShift(sh);
   return {opening:op.amount, opening_source:op.source, float:op.amount, cash_sales:sales, cash_expenses:exps,
           swap_in:swIn, swap_out:swOut, partner_out:avOut, partner_back:avBack,
-          change_money:chg, opex_bag:bag, money_out:mOut, expected:Math.round((op.amount+sales-exps+swIn-swOut-avOut+avBack+chg-bag-mOut)*100)/100};
+          change_money:chg, opex_bag:bag, money_out:mOut, money_in:mIn, expected:Math.round((op.amount+sales-exps+swIn-swOut-avOut+avBack+chg-bag-mOut+mIn)*100)/100};
 }
 function gcashFee(amount){
   const f=cfg().gcash_fee||{mode:"free"}, a=Number(amount)||0;
@@ -8847,6 +8868,7 @@ function nextDue(i, from){
 }
 function renderOpexPlan(root){
   root.append(topbar("OPEX bag","One physical bag for the bills. Cash leaves the register once."));
+  if(OPEX_BAG_OFF) root.append(el("div",{class:"notice",style:"margin-bottom:12px"},"The OPEX bag is off in the POS. OPEX is tracked by hand and paid from the Safe. This page only shows the old entries."));
   if(!isOwner()){ root.append(el("div",{class:"notice"},"The OPEX bag is for the owner.")); return; }
   const plan=opexPlan(), sug=opexSuggestions(), bag=opexBagTotals(plan);
   const total=plan.items.reduce((a,i)=>a+opexMonthly(i),0);
@@ -9838,7 +9860,7 @@ const PLAN_FEATURES=[
   {key:"expenses",     label:"Expense ledger",                           sections:["expenses"]},
   {key:"reports_basic",label:"Product analytics",                        sections:["analytics"]},
   {key:"payroll",      label:"Payroll & payslips",                       sections:["payroll"]},
-  {key:"books",        label:"Books & balance sheet",                    sections:["books","balancesheet"]},
+  {key:"books",        label:"Books & balance sheet",                    sections:["books","balancesheet","safe"]},
   {key:"finance_pro",  label:"OPEX bag & profit sharing", sections:["opexplan","profit"]},
   {key:"reports_pro",  label:"Sales vs expenses & business health",      sections:["finance","bizhealth"]},
   {key:"documents",    label:"Files & contracts",                        sections:["documents"]},
@@ -10043,12 +10065,12 @@ function planAfterEnter(){
 /* ============================================================
    v22 · MONEY CHECK: Count money (B) + GCash statement check (A)
    ============================================================ */
-const MONEY_ACCTS=[["cash","Cash (register + safe)"],["gcash","GCash"],["bank","Bank"]];
+const MONEY_ACCTS=[["cash","Cash register"],["safe","Safe"],["gcash","GCash"],["bank","Bank"]];
 async function countMoneyModal(pre, after){
   pre=pre||{};
   let books; try{ books=await acctCall("rpc_money_books",{p_as_of:pre.date||todayISO()}); }catch(e){ return toast(e.message,"bad"); }
   const date=el("input",{class:"input",type:"date",value:pre.date||todayISO(),max:todayISO()});
-  const rows=MONEY_ACCTS.map(([k,l])=>{
+  const rows=MONEY_ACCTS.filter(([k])=>k!=="safe"||Object.prototype.hasOwnProperty.call(books||{},"safe")).map(([k,l])=>{
     const inp=el("input",{class:"input",type:"number",step:"0.01",min:"0",inputmode:"decimal",placeholder:"Real amount",value:pre[k]!=null?Number(pre[k]).toFixed(2):""});
     const why=el("select",{class:"input"}, el("option",{value:"unknown"},"Don't know (unexplained)"), el("option",{value:"owner"},"Owner took / added money"), el("option",{value:"fees"},"Fees"));
     const diffOut=el("span",{class:"mono"}), booksCell=el("span",{class:"mono"},peso(Number(books[k]||0)));
@@ -11326,7 +11348,7 @@ window.addEventListener("hashchange", checkNagLink);
 window.addEventListener("load", ()=>setTimeout(()=>{ try{ checkNagLink(); }catch(_){} }, 1200));
 
 const SECTION_EMO = { apphome:"🏠", dashboard:"📊", quicklog:"🧾", pos:"☕", debt:"📓", reconciliation:"🧮", salessummary:"🗓️", finance:"⚖️",
-  opexplan:"👜", expenses:"📒", balancesheet:"🏦", books:"💼", gcashcheck:"📱", profit:"🤝", myweek:"📅", shifts:"⏱️",
+  opexplan:"👜", safe:"🔒", expenses:"📒", balancesheet:"🏦", books:"💼", gcashcheck:"📱", profit:"🤝", myweek:"📅", shifts:"⏱️",
   staffroster:"🧑‍🤝‍🧑", payroll:"💸", camera:"📷", menu:"📋", addons:"➕", inventory:"📦", invcheck:"📋", stockcount:"🔢", shopping:"🛒", analytics:"📈", bizhealth:"❤️", custfeedback:"⭐",
   account:"🙂", settings:"⚙️", phonereminders:"🔔", phonelog:"📲", documents:"📁", help:"📖", notebook:"📝", support:"💬", feedback:"💌" };
 
@@ -11510,12 +11532,13 @@ function homeDashGrid(){
   }
   if(owner && canSee(sectById("shopping")) && typeof slHomeCount==="function"){ const n=slHomeCount();
     g.append(dhTile("t-shop","🛒","Shopping list", n==null?"What to buy this week":n?`${n} thing${n===1?"":"s"} to buy this week`:"Nothing to buy this week",()=>openSection("shopping"),{i:i++})); }
-  if(owner && canSee(sectById("opexplan"))){
+  if(owner && opexBagOn() && canSee(sectById("opexplan"))){
     const plan=opexPlan(), due=opexDueFor(m.day,plan), tgt=opexTargetFor(m.day,plan), left=opexBagTotals(plan).left;
     const sub = due>0 ? `${short(due)} to put in tonight · ${short(left)} in the bag`
       : tgt>0 ? `Tonight's bag is done · ${short(left)} in the bag` : `${short(left)} in the bag`;
     g.append(dhTile("t-opex","👜","OPEX bag", sub, ()=>openSection("opexplan"),{i:i++}));
   }
+  if(owner && canSee(sectById("safe")) && typeof safeHomeTile==="function") g.append(safeHomeTile(i++));
   return g;
 }
 /* ---------- Add to stock prompt (Dec 28, 2026) ----------
