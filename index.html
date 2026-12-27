@@ -1175,6 +1175,9 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .pk-track i{display:block;height:100%;background:var(--sage);border-radius:99px;transition:width .25s}
 .pk-ticket.done .pk-prog span{color:var(--sage);font-weight:700}
 .pk-acts{display:flex;gap:8px;flex-wrap:wrap}
+.pk-paid{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#fff;background:var(--sage);border-radius:999px;padding:3px 9px 3px 6px;white-space:nowrap}
+.pk-paid .di{width:14px;height:14px;margin:0;color:#fff}
+.pk-keep{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(94,115,80,.10);border:1px solid rgba(94,115,80,.25)}
 .pk-acts .btn:first-child{flex:1}
 /* online orders on Sell, and the new-order banner */
 .oo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-bottom:6px;align-items:start}
@@ -2518,8 +2521,25 @@ function drawParked(wrap){
    The ticks live in the order's own items (items[i].made), so other devices see them on the next sync. */
 const PK_LOCAL={};            // id -> items, while a tick is being saved
 const PK_HIDE_KEY="buhat_parked_hidden";
+const PK_KEEP_KEY="buhat_keep_ticket";
+function isPaidTicket(p){ return /\[PAID [^\]]*\]/.test(String(p&&p.note||"")); }
+function pkKeepDefault(){ try{ return localStorage.getItem(PK_KEEP_KEY)==="1"; }catch(_){ return false; } }
+/* "Still making it" box on the payment screen: the sale is saved as usual, and a Paid ticket stays on Sell until it's handed over */
+function pkKeepBox(){
+  const cb=el("input",{type:"checkbox"}); cb.checked=pkKeepDefault();
+  const nm=el("input",{class:"input",placeholder:"Name to call out (optional)",maxLength:40,value:CART_NAME||""});
+  const nmWrap=el("div",{style:"margin-top:8px"+(cb.checked?"":";display:none")}, nm);
+  cb.addEventListener("change",()=>{ nmWrap.style.display=cb.checked?"":"none"; try{ localStorage.setItem(PK_KEEP_KEY,cb.checked?"1":"0"); }catch(_){} });
+  const box=el("div",{class:"pk-keep"}, el("label",{class:"check",style:"margin:0"}, cb, " Still making it: keep a Paid ticket on Sell until it's handed over"), nmWrap);
+  return {box, get:()=>cb.checked?{name:(nm.value||"").trim()}:null};
+}
+async function pkSavePaidTicket(sale, items, keep){
+  const label=keep.name||CART_NAME.trim()||("Paid "+new Date().toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}));
+  await ins("parked_orders",{label, ...(State.v>=28&&keep.name?{customer_name:keep.name}:{}), items, discount:sale.discount||0, tip:sale.tip||0,
+    payment_method:sale.payment_method, note:`${pkCleanNote(CART_NOTE)} [PAID ${sale.id||""}] (Parked by ${State.currentUser.name})`.trim()});
+}
 function pkMade(li){ return Math.max(0,Math.min(Number(li.qty)||1, Number(li.made)||0)); }
-function pkCleanNote(n){ return String(n||"").replace(/\s*\(Parked by [^)]*\)/g,"").trim(); }
+function pkCleanNote(n){ return String(n||"").replace(/\s*\(Parked by [^)]*\)/g,"").replace(/\s*\[PAID [^\]]*\]/g,"").trim(); }
 function pkParkedBy(n){ const m=String(n||"").match(/\(Parked by ([^)]*)\)/g); return m?m[m.length-1].replace(/^\(Parked by |\)$/g,""):""; }
 function pkAge(iso){
   const min=Math.max(0,Math.floor((Date.now()-new Date(iso).getTime())/60000));
@@ -2532,9 +2552,10 @@ function drawParkedTickets(wrap, rows){
   const dIc=n=>window.DrawnIcons?DrawnIcons.icon(n):document.createTextNode("");
   let hidden=false; try{ hidden=localStorage.getItem(PK_HIDE_KEY)==="1"; }catch(_){}
   const toMake=rows.reduce((t,p)=>t+(PK_LOCAL[p.id]||p.items||[]).reduce((a,li)=>a+(Number(li.qty)||1)-pkMade(li),0),0);
+  const nPaid=rows.filter(isPaidTicket).length, nWait=rows.length-nPaid;
   wrap.append(el("div",{class:"pk-bar"},
-    el("strong",{},dIc("receipt"),`Parked orders (${rows.length})`),
-    el("span",{class:"muted"}, toMake?`${toMake} item${toMake>1?"s":""} still to make · oldest first`:"Everything is made · oldest first"),
+    el("strong",{},dIc("receipt"),`Order tickets (${rows.length})`),
+    el("span",{class:"muted"}, [nWait&&`${nWait} to pay`, nPaid&&`${nPaid} paid`, toMake?`${toMake} item${toMake>1?"s":""} still to make`:"everything is made", "oldest first"].filter(Boolean).join(" · ")),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{ try{ localStorage.setItem(PK_HIDE_KEY,hidden?"0":"1"); }catch(_){} wrap.innerHTML=""; drawParked(wrap); }}, hidden?"Show tickets":"Hide tickets")));
   if(hidden) return;
   const grid=el("div",{class:"pk-grid"});
@@ -2545,7 +2566,7 @@ function drawParkedTickets(wrap, rows){
     const mins=p.created_at?(Date.now()-new Date(p.created_at).getTime())/60000:0;
     const age=allDone?"":(mins>=30?" late":mins>=15?" waiting":"");
     const t=p.created_at?new Date(p.created_at).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}):"";
-    const by=pkParkedBy(p.note), note=pkCleanNote(p.note);
+    const by=pkParkedBy(p.note), note=pkCleanNote(p.note), paid=isPaidTicket(p);
     const lines=el("div",{class:"pk-lines"});
     items.forEach((li,idx)=>{
       const q=Number(li.qty)||1, m=pkMade(li), full=m>=q;
@@ -2558,20 +2579,28 @@ function drawParkedTickets(wrap, rows){
           (li.addons||[]).length?el("span",{class:"pk-add"}, li.addons.map(a=>"+ "+a.name).join("  ")):null),
         q>1?el("span",{class:"pk-count mono"},`${m}/${q}`):null));
     });
-    grid.append(el("div",{class:"card pk-ticket"+(allDone?" done":"")+age},
+    grid.append(el("div",{class:"card pk-ticket"+(allDone?" done":"")+(paid?" paid":"")+age},
       el("div",{class:"pk-top"}, el("span",{class:"pk-num mono"},`#${n+1}`), el("strong",{class:"pk-name"},p.label||"Order"),
-        el("span",{class:"pk-amt mono"},peso(parkedTotal(p)))),
-      el("div",{class:"pk-meta"}, dIc("clock"), el("span",{}, [t&&`Parked ${t}`, p.created_at&&pkAge(p.created_at), by&&`by ${by}`].filter(Boolean).join(" · "))),
+        paid?el("span",{class:"pk-paid"},dIc("check"),`Paid${p.payment_method?" · "+(p.payment_method==="Split"?"Cash + GCash":p.payment_method):""}`):el("span",{class:"pk-amt mono"},peso(parkedTotal(p)))),
+      el("div",{class:"pk-meta"}, dIc("clock"), el("span",{}, [t&&`${paid?"Paid":"Parked"} ${t}`, p.created_at&&pkAge(p.created_at), by&&`by ${by}`].filter(Boolean).join(" · "))),
       note?el("div",{class:"pk-note"}, dIc("notes"), el("span",{},note)):null,
       el("div",{class:"pk-tear"}),
       lines,
       el("div",{class:"pk-prog"}, el("div",{class:"pk-track"}, el("i",{style:`width:${total?Math.round(made/total*100):0}%`})),
-        el("span",{}, allDone?"All made, ready to pay":`${made} of ${total} made`)),
-      canWrite()?el("div",{class:"pk-acts"},
+        el("span",{}, allDone?(paid?"All made, ready to hand over":"All made, ready to pay"):`${made} of ${total} made`)),
+      canWrite()&&paid?el("div",{class:"pk-acts"},
+        el("button",{class:"btn btn-sm "+(allDone?"btn-brass":"btn-ghost"),onclick:()=>pkHandOver(p,allDone,wrap)},"Handed over")):null,
+      canWrite()&&!paid?el("div",{class:"pk-acts"},
         el("button",{class:"btn btn-sm "+(allDone?"btn-brass":"btn-ghost"),onclick:()=>resumeParked(p)},"Complete and pay"),
         el("button",{class:"btn btn-ghost btn-sm",onclick:()=>confirmDel(p.label||"this parked order",async()=>{await del("parked_orders",p.id);delete PK_LOCAL[p.id];await refresh("parked_orders");drawParked(wrap);})},"Remove")):null));
   });
   wrap.append(grid);
+}
+async function pkHandOver(p, allDone, wrap){
+  const finish=async()=>{ try{ await del("parked_orders",p.id); delete PK_LOCAL[p.id]; await refresh("parked_orders"); toast(`${p.label||"Order"} handed over`,"ok"); }catch(e){ toast(e.message,"bad"); } if(document.body.contains(wrap)){ wrap.innerHTML=""; drawParked(wrap); } };
+  if(allDone) return finish();
+  openModal({title:"Not everything is ticked",body:el("p",{class:"muted",style:"margin-top:0"},`Some items on ${p.label||"this order"} aren't ticked as made. Hand it over anyway? It's already paid, so nothing changes in the sales.`),
+    footer:bk=>[el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Go back"), el("button",{class:"btn btn-primary",onclick:async()=>{ bk.remove(); await finish(); }},"Handed over")]});
 }
 async function pkTick(p, idx, wrap){
   const items=JSON.parse(JSON.stringify(PK_LOCAL[p.id]||p.items||[]));
@@ -5851,19 +5880,20 @@ function openPayModal(){
     el("div",{class:"gc-title"},`📲 Check our GCash app for ${peso(total)}`),
     el("p",{class:"help",style:"margin:4px 0 8px"},"Don't go by the customer's screen. Open the café GCash app and look for this payment in the latest transactions."),
     el("label",{class:"check",style:"margin-top:0"}, gSeen, ` I can see ${peso(total)} received in our GCash`), field("Reference", gRef));
+  const keep=pkKeepBox();
   const body=el("div",{},
     el("div",{class:"pay-total"}, el("span",{class:"muted"},`Total · ${CART_PAY}`), el("span",{class:"mono"},peso(total))),
-    gBox, isG?null:field("Payment amount", amtIn), isG?null:quick, isG?null:changeOut,
+    gBox, isG?null:field("Payment amount", amtIn), isG?null:quick, isG?null:changeOut, keep.box,
     el("div",{class:"muted",style:"margin-top:12px;font-size:13px"},`Sale by: ${State.currentUser.name}`));
   openModal({title:"Payment",body,footer:bk=>[
     el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Back"),
     el("button",{class:"btn btn-brass",onclick:async()=>{
       if(isG){ if(!v14 && !gSeen.checked) return toast("Check the café GCash app first, then tick the box","bad");
-        bk.remove(); await completeSale({unpaid:false, gcashRef:(gRef.value||"").replace(/\D/g,"").slice(-6), gcashSeen:v14&&gNow.checked}); return; }
+        bk.remove(); await completeSale({unpaid:false, gcashRef:(gRef.value||"").replace(/\D/g,"").slice(-6), gcashSeen:v14&&gNow.checked, keepTicket:keep.get()}); return; }
       const paid=parseFloat(amtIn.value);
       if(isNaN(paid)) return toast("Enter the payment amount","bad");
       if(paid+0.001<total) return toast("Payment is less than the total","bad");
-      bk.remove(); await completeSale({unpaid:false, tendered:paid});
+      bk.remove(); await completeSale({unpaid:false, tendered:paid, keepTicket:keep.get()});
     }},"Complete Sale")]});
   setTimeout(()=>(isG?gRef:amtIn).focus(),50);
 }
@@ -5878,6 +5908,7 @@ function openSplitPayModal(){
   const out=el("div",{class:"change-out"});
   const quick=el("div",{class:"kbar",style:"margin-top:8px"});
   [100,200,500,1000].filter(v=>v<total+1000).forEach(v=>quick.append(el("button",{class:"chip",onclick:()=>{cashIn.value=v.toFixed(2); calc();}},peso(v))));
+  const keepS=pkKeepBox();
   function vals(){ const c=parseFloat(cashIn.value), g=parseFloat(gIn.value); return {c:isNaN(c)?0:c, g:isNaN(g)?0:g}; }
   function calc(){
     out.innerHTML=""; const {c,g}=vals(); if(!c&&!g) return;
@@ -5894,7 +5925,7 @@ function openSplitPayModal(){
     el("div",{class:"gcash-check",style:"margin-top:12px"},
       el("p",{class:"help",style:"margin:0 0 8px"},`Ask to see the customer's GCash receipt for the GCash part. ${gcashConfirmerText()} gets a Telegram message to confirm it.`),
       isOwner()?el("label",{class:"check",style:"margin:0 0 8px"}, gNowS, " I can see the GCash part in our GCash: mark it received now"):null,
-      field("Reference", gRef)),
+      field("Reference", gRef)), keepS.box,
     el("div",{class:"muted",style:"margin-top:12px;font-size:13px"},`Sale by: ${State.currentUser.name}`));
   openModal({title:"Payment · Cash + GCash",body,footer:bk=>[
     el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Back"),
@@ -5904,7 +5935,7 @@ function openSplitPayModal(){
       if(g>=total) return toast("The GCash part covers the whole bill. Choose GCash instead","bad");
       const cashPartV=Math.round((total-g)*100)/100;
       if(c+0.001<cashPartV) return toast(`Cash received must be at least ${peso(cashPartV)}`,"bad");
-      bk.remove(); await completeSale({unpaid:false, tendered:c, cashPart:cashPartV, gcashPart:Math.round(g*100)/100, gcashRef:(gRef.value||"").replace(/\D/g,"").slice(-6), gcashSeen:gNowS.checked});
+      bk.remove(); await completeSale({unpaid:false, tendered:c, cashPart:cashPartV, gcashPart:Math.round(g*100)/100, gcashRef:(gRef.value||"").replace(/\D/g,"").slice(-6), gcashSeen:gNowS.checked, keepTicket:keepS.get()});
     }},"Complete Sale")]});
   setTimeout(()=>cashIn.focus(),50);
 }
@@ -5913,6 +5944,7 @@ async function completeSale(opts={}){
   const m=ingMap();
   const items=cartToItems();
   if(!items.length) return;
+  const ticketItems=items.map((li,i)=>{ const c=Object.values(CART)[i]; return c&&Number(c.made)>0?{...li,made:Math.min(Number(c.made),li.qty)}:{...li}; });
   let tag=shiftTag(); if(tag===null) return toast("Clock in first: sales are logged on your shift","bad");
   const subtotal=cartSubtotal(), discount=calculatedDiscount(), tip=CART_TIP||0, total=subtotal-discount+tip;
   const soldAtISO=CART_DATE?new Date(CART_DATE).toISOString():new Date().toISOString();
@@ -5934,9 +5966,12 @@ async function completeSale(opts={}){
     const saved=await ins("sales", row);
     if(willDeduct) await deductInventory(items,+1);
     try{ afterSalePrint({...saved, staff_name:saved.staff_name||State.currentUser.name}); }catch(_){}
+    let ticketOk=null;
+    if(opts.keepTicket){ try{ await pkSavePaidTicket(saved, ticketItems, opts.keepTicket); await refresh("parked_orders"); ticketOk=true; }catch(_){ ticketOk=false; } }
     document.body.classList.remove("cart-open");
     await Promise.all([refresh("sales"),refresh("ingredients")]);
-    clearCart(); drawCart(); drawSalesTable();
+    clearCart(); drawCart(); drawSalesTable(); { const pw=$("#parkedWrap"); if(pw&&opts.keepTicket) drawParked(pw); }
+    if(ticketOk===false) toast("Sale saved, but the Paid ticket didn't save. Make the order from the receipt","bad"); else
     toast(opts.unpaid?"Saved as unpaid":(opts.free?"Free drink given. Stock updated. The register did not change.":(opts.gcashPart!=null?`Sale complete · give ${peso(opts.tendered-opts.cashPart)} change · GCash ${peso(opts.gcashPart)} ${opts.gcashSeen?"received ✅":"to confirm"}`:opts.tendered!=null?`Sale complete · change ${peso(opts.tendered-total)}`:(CART_PAY_LAST==="GCash"&&State.v>=14?(opts.gcashSeen?"Sale complete · GCash received ✅":`Sale complete · GCash waiting for ${gcashConfirmerText()==="The owner"?"the owner":gcashConfirmerText()} to confirm`):"Sale complete"))),"ok");
   }catch(e){ toast(e.message||"Could not save the sale","bad"); }
 }
@@ -7460,6 +7495,7 @@ async function parkOrder(){
   }catch(e){ toast(e.message,"bad"); }
 }
 function resumeParked(p){
+  if(isPaidTicket(p)) return toast("This order is already paid. Tap Handed over when it's out","bad");
   CART={};
   (p.items||[]).forEach((li,idx)=>{
     const mi=State.data.menu.find(m=>m.id===li.menu_id)||State.data.menu.find(m=>m.name===li.name)||{id:li.menu_id,name:li.name,price:li.price};
