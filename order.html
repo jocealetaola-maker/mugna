@@ -305,7 +305,7 @@ function heroText(){
   w.textContent=ONLINE.delivery?"Order ahead for pickup, or have it brought to you by a Maxim rider.":"Order ahead and we'll have it freshly made by the time you reach the counter.";
   const o=tmin(ONLINE.open), c=tmin(ONLINE.close), open=openNow();
   st.className="hero-status"+(open?"":" shut"); st.innerHTML="";
-  st.append(el("i",{}), ONLINE.enabled===false?"Online orders paused":(open?(c==null||o===c?"Open for orders":`Open for orders until ${clock(c)}`):(o==null?"Closed right now":`Closed · opens at ${clock(o)}`)));
+  st.append(el("i",{}), ONLINE.closed_tonight?"Closed tonight":ONLINE.enabled===false?"Online orders paused":(open?(c==null||o===c?"Open for orders":`Open for orders until ${clock(c)}`):(o==null?"Closed right now":`Closed · opens at ${clock(o)}`)));
 }
 
 /* the menu comes from the café's own menu: same items, descriptions, add-ons and categories as the customer menu on the POS */
@@ -381,6 +381,8 @@ function pick(it){
   refresh(); document.body.append(back);
 }
 function closedNote(){
+  if(ONLINE.closed_tonight) return el("div",{class:"closed"}, ic("moon"), el("div",{}, el("b",{},"We're not taking online orders tonight"),
+    el("small",{},"You can still look at the menu. Please check back tomorrow.")));
   return el("div",{class:"closed"}, ic("moon"), el("div",{}, el("b",{}, ONLINE.enabled===false?"Online orders are paused right now":"We're closed for online orders right now"),
     el("small",{}, ONLINE.enabled===false?"You can still look at the menu. Please check back soon.":`We take online orders from ${hoursText()}, Davao time. You can still look at the menu and come back then.`)));
 }

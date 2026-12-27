@@ -3655,6 +3655,46 @@ function settingsCategories(){
   ], ()=>saveSettings({config:{...cfg(), expense_categories:ta.value.split(",").map(s=>s.trim()).filter(Boolean)}}));
 }
 
+/* tonight's online order hours: staff or an owner can change them on Sell; the order page goes back to the usual hours the next day.
+   Saved as config.online_orders.today = {date, open, close, closed, by}. The date is the service day: Davao time minus 12 hours,
+   so a night that runs past midnight (4 PM to 9 AM) counts as one day. The order page server reads the same rule. */
+function ooServiceDate(){ return new Date(Date.now()+(8-12)*3600e3).toISOString().slice(0,10); }
+function ooToday(){ const t=(cfg().online_orders||{}).today; return t&&t.date===ooServiceDate()?t:null; }
+function ooClock(hm){ const m=/^(\d{1,2}):(\d{2})/.exec(hm||""); if(!m) return hm||""; const h=+m[1]; return `${((h+11)%12)+1}:${m[2]} ${h<12?"AM":"PM"}`; }
+function ooHoursLabel(){ const oo=cfg().online_orders||{}, t=ooToday();
+  if(oo.enabled===false) return "Online orders off";
+  if(t&&t.closed) return "Online orders closed tonight";
+  return `Online orders until ${ooClock((t&&t.close)||oo.close||"09:00")}`; }
+function todayHoursModal(){
+  const oo=cfg().online_orders||{}, t=ooToday();
+  const take=el("input",{type:"checkbox",checked:!(t&&t.closed)});
+  const open=el("input",{class:"input",type:"time",value:(t&&t.open)||oo.open||"16:00"});
+  const close=el("input",{class:"input",type:"time",value:(t&&t.close)||oo.close||"09:00"});
+  const times=el("div",{class:"form-row"}, field("Opens at",open), field("Last order at",close,"Davao time. It can run past midnight."));
+  const sync=()=>{ times.style.opacity=take.checked?"":".45"; open.disabled=close.disabled=!take.checked; }; take.addEventListener("change",sync); sync();
+  const usual=`${ooClock(oo.open||"16:00")} to ${ooClock(oo.close||"09:00")}`;
+  const back=openModal({title:"Tonight's online order hours",
+    body:el("div",{},
+      el("p",{class:"help",style:"margin-top:0"},`Usual hours: ${usual}. What you set here is for tonight only. Tomorrow the order page goes back to the usual hours.`),
+      oo.enabled===false?el("div",{class:"notice",style:"margin-bottom:10px"},"Online orders are switched off in Settings > Online orders, so the order page stays closed."):null,
+      t?el("p",{class:"help"},`Changed tonight${t.by?` by ${t.by}`:""}.`):null,
+      el("label",{class:"check"},take," Taking online orders tonight"),
+      times),
+    footer:bk=>[t?el("button",{class:"btn btn-ghost",onclick:()=>save(null,bk)},"Use usual hours"):null,
+      el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Cancel"),
+      el("button",{class:"btn btn-brass",onclick:()=>save({date:ooServiceDate(),open:open.value,close:close.value,closed:!take.checked,by:(State.currentUser&&State.currentUser.name)||null},bk)},"Save for tonight")]});
+  async function save(today,bk){
+    if(today&&!today.closed&&(!/^\d\d:\d\d$/.test(today.open)||!/^\d\d:\d\d$/.test(today.close))) return toast("Please set both times","bad");
+    try{ const {data:st}=cafeId()? await sb.from("settings").select("*").eq("cafe_id",cafeId()).order("id").limit(1).maybeSingle() : await sb.from("settings").select("*").eq("id",1).maybeSingle();
+      if(st) State.data.settings=st; }catch(_){}   // newest settings first, so another phone's change isn't lost
+    const cur=cfg(), o={...(cur.online_orders||{})};
+    if(today) o.today=today; else delete o.today;
+    if(await saveSettings({config:{...cur, online_orders:o}})){
+      bk.remove(); toast(!today?"Back to the usual hours":today.closed?"Online orders closed for tonight":`Online orders tonight: ${ooClock(today.open)} to ${ooClock(today.close)}`,"ok");
+      if(State.section==="pos") go("pos");
+    }
+  }
+}
 function settingsOnline(){
   const oo=cfg().online_orders||{};
   const on=el("input",{type:"checkbox",checked:oo.enabled!==false});
@@ -3676,7 +3716,7 @@ function settingsOnline(){
      el("div",{class:"form-row"}, field("Minimum order for delivery (₱)",dmin,"Drinks total before the rider's fee. 0 means no minimum.")),
      share],
     ()=>{ if(!open.value||!close.value){ toast("Please set both times","bad"); return false; }
-      return saveSettings({config:{...cfg(), online_orders:{enabled:on.checked, open:open.value, close:close.value, delivery:deliv.checked, gcash_number:num.value.trim(), gcash_name:nm.value.trim(), delivery_min:Math.max(0,Number(dmin.value)||0)}}}); });
+      return saveSettings({config:{...cfg(), online_orders:{...oo, enabled:on.checked, open:open.value, close:close.value, delivery:deliv.checked, gcash_number:num.value.trim(), gcash_name:nm.value.trim(), delivery_min:Math.max(0,Number(dmin.value)||0)}}}); });
 }
 function settingsGcash(){
   const gf=cfg().gcash_fee||{mode:"free",value:1,round:true};
@@ -5819,6 +5859,7 @@ function renderPOS(root){
       el("button",{class:"btn btn-ghost btn-med",onclick:moneyOutModal},"➖ Money out"),
       State.has09?el("button",{class:"btn btn-ghost btn-med",onclick:openSwapModal},"🔁 GCash In/Out"):null,
       State.v>=27?el("button",{class:"btn btn-ghost btn-med",onclick:()=>registerMoveModal()},"🪙 Change money"):null,
+      canWrite()?el("button",{class:"btn btn-ghost btn-med",title:"Change tonight's online order hours",onclick:todayHoursModal},"🕒 "+ooHoursLabel()):null,
       (State.v>=14&&isOwner()&&(State.data.sales||[]).some(s=>isActiveSale(s)&&s.gcash_status==="waiting"))
         ? el("button",{class:"btn btn-ghost btn-med",onclick:gcashApproveList},`✅ GCash to check (${(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting").length})`):null)
   ));
