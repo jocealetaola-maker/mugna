@@ -11247,33 +11247,41 @@ function renderPhoneLog(root){
         try{
           const r=await rpc("rpc_phone_key_make",{p_token:ownerTok(), p_name:t==="p"?name.value.trim():"", p_partner:t==="p"?id:null, p_staff:t==="s"?id:null});
           out.innerHTML="";
-          const box=el("input",{class:"input",readonly:"",value:r.key,style:"font-family:'Spline Sans Mono',monospace;font-size:13px"});
+          const link1=`${PHONE_LOG_URL}?op=setup&key=${encodeURIComponent(r.key)}`, link2=`${PHONE_LOG_URL}?op=save&key=${encodeURIComponent(r.key)}`;
+          const copyBtn=(label,txt)=>el("button",{class:"btn btn-brass btn-sm",type:"button",onclick:()=>{ try{ navigator.clipboard.writeText(txt); toast(label+" copied. Now paste it in Shortcuts.","ok"); }catch(_){ toast("Couldn't copy. Try again.","bad"); } }},label);
           out.append(el("div",{class:"notice",style:"margin-top:12px"},
-            el("p",{style:"margin:0 0 8px"},el("strong",{},`${r.name}'s key`),". It shows only once. Copy it on their phone when the shortcut asks for it. Don't send it in a group chat: anyone with it can log expenses as them."),
-            box, el("div",{class:"kbar",style:"margin-top:8px"},
-              el("button",{class:"btn btn-ghost btn-sm",type:"button",onclick:()=>{ try{ navigator.clipboard.writeText(r.key); toast("Key copied","ok"); }catch(_){ box.select(); toast("Select the key and copy it","bad"); } }},"Copy key"))));
+            el("p",{style:"margin:0 0 8px"},el("strong",{},`${r.name}'s links are ready.`)," Keep this page open while you build the shortcut on ",r.name,"'s phone. The links show only once. Don't send them to anyone: they let you log expenses as ",r.name,"."),
+            el("div",{class:"kbar"}, copyBtn("Copy link 1",link1), copyBtn("Copy link 2",link2))));
           toast("Key made","ok"); load();
         }catch(e){ toast(e.message,"bad"); }
         ev.target.disabled=false;
       }},"Make the key"),
       el("p",{class:"help"},"Making a new key for someone stops their old one."), out);
   };
-  stepsCard.append(el("h3",{},"Make the shortcut (once, on one iPhone)"),
-    el("p",{},"Build it once, then share it to the others from the Shortcuts app. Each person pastes their own key when they add it."),
+  const st=(...parts)=>el("li",{style:"margin-bottom:8px"},...parts);
+  const b=t=>el("strong",{},t);
+  stepsCard.append(el("h3",{},"Make the shortcut on the person's iPhone"),
+    el("p",{},"Do it on their own phone, about 10 minutes. First make their key above, so Copy link 1 and Copy link 2 show. Each step adds one action. To add an action, tap the search bar at the bottom of the shortcut, type its name, and tap it."),
     el("ol",{},
-      el("li",{},"Open the Shortcuts app, tap +, and name the shortcut Log expense."),
-      el("li",{},"Add Text. Leave it empty. Then tap the shortcut's name at the top, Settings (the i button), and add an Import Question for that Text: Paste your key from the café app."),
-      el("li",{},"Add Get Contents of URL. URL: ", el("code",{},PHONE_LOG_URL), ". Method POST. Headers: x-log-key = the Text. Request Body: Form, with op = setup."),
-      el("li",{},"Add Ask for Input: Text, prompt What did you buy?"),
-      el("li",{},"Add Ask for Input: Number, prompt How much? (₱)"),
-      el("li",{},"Add Get Dictionary Value: categories, from Contents of URL. Then Choose from List, prompt Which kind of expense?"),
-      el("li",{},"Add Get Dictionary Value: paid, from Contents of URL. Then Choose from List, prompt What did you pay with?"),
-      el("li",{},"Add Ask for Input: Text, prompt Where did you buy it? (it can be left empty)."),
-      el("li",{},"Add Choose from Menu with two options: Take a photo and No receipt. Under Take a photo add Take Photo. Leave No receipt empty."),
-      el("li",{},"Add Get Contents of URL again, same URL and header, Method POST, Request Body Form: op = save, what = the first answer, amount = the second, category = the first Chosen Item, paid = the second Chosen Item, supplier = the third answer, photo = Menu Result (type File)."),
-      el("li",{},"Add Get Dictionary Value: reply, from that Contents of URL. Then Show Notification with the Dictionary Value."),
-      el("li",{},"On the Home Screen, hold an empty spot, tap Edit, Add Widget, Shortcuts, and pick Log expense.")),
-    el("p",{class:"help"},"To share it: in Shortcuts, hold Log expense, Share, Copy iCloud Link, and send it to Bryan or Lorenz. When they add it, it asks for their key. The key stays on their phone, it isn't in the link."));
+      st("Open the ",b("Shortcuts")," app and tap ",b("+")," at the top right. Tap ",b("New Shortcut")," at the top, tap ",b("Rename"),", and type Log expense."),
+      st("Add ",b("Get Contents of URL"),". Tap ",b("URL"),". Come back here, tap ",b("Copy link 1"),", go back and paste it."),
+      st("Add ",b("Ask for Input"),". Tap ",b("Prompt")," and type What did you buy?"),
+      st("Add ",b("Ask for Input")," again. Tap ",b("Text")," and change it to ",b("Number"),". Tap ",b("Prompt")," and type How much?"),
+      st("Add ",b("Get Dictionary Value"),". Tap ",b("Key")," and type categories. Tap ",b("Dictionary")," and pick ",b("Contents of URL"),"."),
+      st("Add ",b("Choose from List"),". Tap the small arrow, tap ",b("Prompt")," and type Which kind of expense?"),
+      st("Add ",b("Get Dictionary Value")," again. Key: paid. Dictionary: ",b("Contents of URL"),"."),
+      st("Add ",b("Choose from List")," again. Prompt: What did you pay with?"),
+      st("Add ",b("Ask for Input"),". Prompt: Where did you buy it?"),
+      st("Add ",b("Choose from Menu"),". Tap ",b("One")," and type Take a photo. Tap ",b("Two")," and type No receipt."),
+      st("Add ",b("Take Photo"),". Hold it and drag it up so it sits right under Take a photo, above No receipt."),
+      st("At the very bottom, under ",b("End Menu"),", add ",b("Get Contents of URL"),". Tap ",b("URL"),", then come back here, tap ",b("Copy link 2"),", and paste it. Tap the small arrow: set ",b("Method")," to POST and ",b("Request Body")," to Form."),
+      st("Tap ",b("Add new field"),", then ",b("Text"),". Key: what. For the text, tap it, tap ",b("Select Variable"),", and tap the answer box of step 3."),
+      st("Add four more Text fields the same way: ",b("amount")," = the answer of step 4, ",b("category")," = Chosen Item of step 6, ",b("paid")," = Chosen Item of step 8, ",b("supplier")," = the answer of step 9."),
+      st("Tap ",b("Add new field"),", then ",b("File"),". Key: photo. For the file, tap ",b("Select Variable")," and tap ",b("Menu Result"),"."),
+      st("Add ",b("Get Dictionary Value"),". Key: reply. Dictionary: the ",b("Contents of URL")," from step 12."),
+      st("Add ",b("Show Notification"),". Tap the text, tap ",b("Select Variable"),", and tap ",b("Dictionary Value")," from step 16. Tap ",b("Done"),"."),
+      st("On the Home Screen, hold an empty spot, tap ",b("Edit"),", then ",b("Add Widget"),", then ",b("Shortcuts"),". Pick Log expense and tap ",b("Add Widget"),".")),
+    el("p",{class:"help"},"Try it once with a small real expense, like ice. You should get a notification that starts with Saved. Lorenz's entries wait for your approval in the Expense Ledger."));
   drawMake(); load();
 }
 /* iPhone Reminders app: hands the reminder to Bryan's "Cafe Reminders" shortcut, one to-do per line. */
