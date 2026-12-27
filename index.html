@@ -1327,7 +1327,17 @@ html.glass .modal-foot{background:rgba(252,249,245,.9)}
 .k2-item .ki-q{top:-8px;right:auto;left:14px}
 html.glass .k2-item{background:rgba(255,255,255,.78)}
 html.glass .kiosk-overlay.k2{background:linear-gradient(160deg,#f8f2ea,#f1e7da)}
+/* easier to read (Cel, Dec 28): drink name big and bold, description small and calm but readable */
+.k2-item .ki-n{font-size:25px;font-weight:800;letter-spacing:-.005em;line-height:1.12}
+.k2-item .ki-d{font-size:15px;font-weight:400;color:#6f5c4e;line-height:1.5;margin-top:6px}
+.k2-item .ki-alt{font-size:14px}
+/* Sell: the Customer menu button is big enough to hit without looking (Cel, Dec 28) */
+.pb-list{margin:0;padding-left:26px;display:flex;flex-direction:column;gap:10px}
+.pb-list li{font-size:16.5px;line-height:1.45;padding-left:4px}
+.pb-list li::marker{font-weight:800;color:var(--brass,#b8955b)}
+.pa-kiosk{font-size:16px;font-weight:700;padding:14px 22px;min-height:52px;border-radius:16px}
 @media (max-width:640px){
+  .k2-item .ki-n{font-size:22px} .k2-item .ki-d{font-size:14.5px}
   .k2-item{grid-template-areas:"n n" "alt alt" "d d" "f f";padding:14px 16px 14px 22px}
   .k2-item .ki-f{flex-direction:row;justify-content:space-between;align-items:center;margin-top:6px}
 }
@@ -5348,6 +5358,45 @@ function closingHandoff({day, counted, shiftId, name}){
   });
 }
 
+/* ---------- Order playbook (Cel, Dec 28): "Lorenz need to ask for name so he can call for order, cash or gcash etc".
+   The steps for every order, one tap from Sell. Owners can change the steps; they are kept in settings.config.playbook. */
+const PLAYBOOK_DEFAULT=[
+  "Greet them: \"Hi, welcome to Mugnâ!\"",
+  "Ask their name: \"Can I get your name so I can call you when it's ready?\" Type it in Customer name.",
+  "Take the order. If they can't decide, suggest the best seller.",
+  "Ask about add-ons: upsize, oat milk, less sweet.",
+  "Repeat the order and the total back to them.",
+  "Ask: \"Cash or GCash?\"",
+  "Cash: count what they give you, then give the change. GCash: check the café GCash app for the payment before you complete the sale.",
+  "Tap Complete Sale. The order goes to the tickets.",
+  "Make the drinks and tick each one on the ticket.",
+  "Call their name, hand it over, then tap Handed over.",
+  "Thank them: \"Enjoy, see you again!\""
+];
+function playbookSteps(){ const p=cfg().playbook; return Array.isArray(p)&&p.length ? p.map(String) : PLAYBOOK_DEFAULT; }
+function openPlaybook(){
+  const list=el("ol",{class:"pb-list"}, ...playbookSteps().map(t=>el("li",{},t)));
+  openModal({title:"Order playbook",body:el("div",{},
+      el("p",{class:"muted",style:"margin-top:0"},"Do these for every customer, in this order."), list),
+    footer:bk=>[
+      isOwner()?el("button",{class:"btn btn-ghost",onclick:()=>{ bk.remove(); editPlaybook(); }},"✎ Edit steps"):null,
+      el("button",{class:"btn btn-brass",onclick:()=>bk.remove()},"Got it")]});
+}
+function editPlaybook(){
+  const ta=el("textarea",{class:"input",rows:12,style:"font-size:15px;line-height:1.5"}); ta.value=playbookSteps().join("\n");
+  openModal({title:"Edit the playbook",body:el("div",{}, el("p",{class:"muted",style:"margin-top:0"},"One step per line. Staff see them in this order."), ta),
+    footer:bk=>[
+      el("button",{class:"btn btn-ghost",onclick:()=>{ ta.value=PLAYBOOK_DEFAULT.join("\n"); }},"Use the default steps"),
+      el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Cancel"),
+      el("button",{class:"btn btn-brass",onclick:async ev=>{
+        const lines=ta.value.split("\n").map(x=>x.trim()).filter(Boolean).slice(0,30);
+        if(!lines.length) return toast("Add at least one step","bad");
+        ev.target.disabled=true; await reloadSettingsRow();
+        const ok=await saveSettings({config:{...cfg(), playbook:lines}});
+        if(!ok){ ev.target.disabled=false; return; }
+        bk.remove(); toast("Playbook saved","ok"); openPlaybook(); }},"Save")]});
+}
+
 /* ---------- Sell: everything about the drawer cash under "Cash", everything about GCash under "GCash" (Cel, Dec 28) ---------- */
 function posMoneySheet(which){
   const isCash=which!=="gcash";
@@ -5910,7 +5959,8 @@ function renderPOS(root){
            : el("button",{class:"btn btn-brass btn-med pa-clock",onclick:clockIn},"Clock In"),
       canSee(sectById("invcheck"))?invCheckButton():null,
       typeof lfButton==="function"?lfButton():null,
-      el("button",{class:"btn btn-ghost btn-sm",title:"Customer-facing menu",onclick:openCustomerKiosk},"🧋 Customer menu"),
+      el("button",{class:"btn btn-brass btn-med pa-kiosk",title:"Customer-facing menu",onclick:openCustomerKiosk},"🧋 Customer menu"),
+      el("button",{class:"btn btn-ghost btn-med pa-kiosk",title:"What to say and do for every order",onclick:openPlaybook},"📋 Playbook"),
       canOwnerView()?el("button",{class:"btn btn-ghost btn-med",id:"ownerViewBtn",title:"Open the owner screens in a new tab. This screen stays signed in.",onclick:openOwnerView},"👁 Owner view"):null),
     el("div",{class:"pa-tools"},
       el("button",{class:"btn btn-ghost btn-med",title:"Float, money out, Transfer to Safe, change money",onclick:()=>posMoneySheet("cash")},"💵 Cash"),
