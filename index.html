@@ -1189,6 +1189,19 @@ html.th-heading h1,html.th-heading h2,html.th-heading h3,html.th-heading .kpi .v
 .oo-name{font-size:16px;line-height:1.25}
 .oo-amt{font-weight:700;font-size:16px}
 .oo-items{font-size:14px}
+.oo-card[role=button]{cursor:pointer}
+.oo-note{font-size:13.5px}
+.ood-note{font-size:15px;padding:10px 12px;margin-bottom:12px}
+.ood-note .di{width:18px;height:18px}
+.ood-items{border:1px dashed var(--line,#e6d9c4);border-radius:12px;padding:8px 12px;margin-bottom:12px}
+.ood-item{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:14.5px}
+.ood-item.tot{border-top:1px dashed var(--line,#e6d9c4);font-weight:700;margin-top:4px;padding-top:8px}
+.ood-row{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:14.5px}
+.ood-row .di{flex:none;width:18px;height:18px;margin-top:3px;color:var(--bean)}
+.ood-row small{display:block;font-size:12px;color:var(--bean);font-weight:600}
+.cart-note{margin:8px 0 6px;display:flex;flex-direction:column;gap:6px}
+.cart-note .pk-note{font-size:14px;padding:8px 10px}
+.cart-note-x{font-size:12.5px;color:var(--bean);padding:0 4px;display:flex;flex-direction:column;gap:2px}
 .oo-facts{display:flex;flex-direction:column;gap:5px;font-size:13.5px}
 .oo-facts>div{display:flex;gap:7px;align-items:flex-start}
 .oo-facts .di{flex:none;width:17px;height:17px;margin-top:1px;color:var(--bean)}
@@ -2527,18 +2540,23 @@ function drawParked(wrap){
        deliv?["map-pin",[addr,f["Landmark"]&&("near "+f["Landmark"])].filter(Boolean).join(" · ")]:null,
        f["Mobile"]?["phone",f["Mobile"]]:null,
        f["GCash ref"]?["device-mobile","GCash ref "+f["GCash ref"].replace(/\s*\(.*\)$/,"")+" · check it came in"]:(f["Payment"]?["cash",f["Payment"].replace(/^says /,"Says ")]:null),
-       f["Note"]?["notes",f["Note"]]:null].filter(Boolean).forEach(([icn,txt])=>facts.append(el("div",{},dIc(icn),el("span",{},txt))));
+       null].filter(Boolean).forEach(([icn,txt])=>facts.append(el("div",{},dIc(icn),el("span",{},txt))));
       const code=(/·\s*([A-Z]{2}\d{2})\s*·/.exec(p.label||"")||[])[1];
       const copyMaxim=()=>{ const txt=[p.customer_name+(code?` (order ${code})`:""), f["Mobile"], addr, f["Landmark"]?("Landmark: "+f["Landmark"]):null, pin?("Pin: "+pin):null, "Delivery fee: paid by the customer to the rider"].filter(Boolean).join("\n");
         try{ navigator.clipboard.writeText(txt); toast("Copied name, number and address for Maxim","ok"); }catch(_){ toast("Couldn't copy","bad"); } };
-      grid.append(el("div",{class:"card oo-card"+(deliv?" deliv":"")},
+      const openDetails=()=>ooDetails(p,{f,deliv,when,addr,pin,code,copyMaxim,wrap});
+      grid.append(el("div",{class:"card oo-card"+(deliv?" deliv":""),role:"button",tabindex:"0",title:"Tap to see the whole order",
+          onclick:e=>{ if(e.target.closest("button,a")) return; openDetails(); },
+          onkeydown:e=>{ if((e.key==="Enter"||e.key===" ")&&e.target===e.currentTarget){ e.preventDefault(); openDetails(); } }},
         el("div",{class:"oo-top"}, el("span",{class:"oo-badge"},dIc(deliv?"motorbike":"shopping-bag"),deliv?"Delivery":"Pickup"),
           el("span",{class:"oo-amt mono"},peso(parkedTotal(p)))),
         el("strong",{class:"oo-name"},String(p.label).replace(/^Online:\s*/,"").replace(/\s*·\s*(Delivery|Pickup)$/,"")),
         el("div",{class:"oo-items"},items, t?el("span",{class:"muted"},` · ordered ${t}`):null, (typeof parkAgeLevel==="function"&&parkAgeLevel(p)==="old")?el("span",{class:"park-age old"},` · from an earlier day`):null),
+        f["Note"]?el("div",{class:"pk-note oo-note"}, dIc("notes"), el("span",{}, el("b",{},"Customer note: "), f["Note"])):null,
         facts,
         canWrite()?el("div",{class:"oo-acts"},
           el("button",{class:"btn btn-brass btn-sm",onclick:()=>resumeParked(p)},"Ring up"),
+          el("button",{class:"btn btn-ghost btn-sm",onclick:openDetails},"Details"),
           deliv?el("button",{class:"btn btn-ghost btn-sm",onclick:copyMaxim},"Copy for Maxim"):null,
           deliv&&pin?el("a",{class:"btn btn-ghost btn-sm",href:pin,target:"_blank",rel:"noopener"},"Open map pin"):null,
           el("button",{class:"btn btn-ghost btn-sm",onclick:()=>confirmDel(p.label||"this online order",async()=>{await del("parked_orders",p.id);await refresh("parked_orders");drawParked(wrap);})},"Remove")):null));
@@ -2547,6 +2565,46 @@ function drawParked(wrap){
   }
   if(rows.length) drawParkedTickets(wrap, rows);
   if(typeof drawDebtStrip==="function") drawDebtStrip(wrap);
+}
+
+/* online order details: everything the customer sent, without ringing it up */
+function ooDetails(p,{f,deliv,when,addr,pin,code,copyMaxim,wrap}){
+  const dIc=n=>window.DrawnIcons?DrawnIcons.icon(n):document.createTextNode("");
+  const row=(icn,label,val)=>val?el("div",{class:"ood-row"}, dIc(icn), el("div",{}, el("small",{},label), el("div",{},val))):null;
+  const t=p.created_at?new Date(p.created_at).toLocaleTimeString("en-PH",{hour:"numeric",minute:"2-digit"}):"";
+  const tel=f["Mobile"]?el("a",{href:"tel:"+String(f["Mobile"]).replace(/[^0-9+]/g,"")},f["Mobile"]):null;
+  const body=el("div",{class:"ood"},
+    f["Note"]?el("div",{class:"pk-note ood-note"}, dIc("notes"), el("span",{}, el("b",{},"Customer note"), el("br"), f["Note"])):el("p",{class:"muted",style:"margin:0 0 10px"},"No note from the customer."),
+    el("div",{class:"ood-items"}, ...(p.items||[]).map(i=>el("div",{class:"ood-item"},
+      el("span",{}, el("b",{},`${i.qty}× ${i.name}`), (i.addons||[]).length?el("span",{class:"muted"}," + "+i.addons.map(a=>a.name).join(", ")):null),
+      el("span",{class:"mono"},peso((Number(i.price)||0)*(Number(i.qty)||1))))),
+      el("div",{class:"ood-item tot"}, el("span",{},"Total"), el("span",{class:"mono"},peso(parkedTotal(p))))),
+    row("clock",deliv?"Deliver":"Pickup",[when||"as soon as possible",t&&`ordered ${t}`].filter(Boolean).join(" · ")),
+    row("user","Customer",[p.customer_name,code&&`order ${code}`].filter(Boolean).join(" · ")),
+    row("phone","Mobile",tel),
+    deliv?row("map-pin","Address",addr):null,
+    deliv?row("building-store","Landmark",f["Landmark"]):null,
+    deliv&&pin?row("map-pin","Map pin",el("a",{href:pin,target:"_blank",rel:"noopener"},"Open in Google Maps")):null,
+    f["GCash ref"]?row("device-mobile","GCash reference",f["GCash ref"].replace(/\s*\(.*\)$/,"")+" (check it came in before sending)"):row("cash","Payment",f["Payment"]&&f["Payment"].replace(/^says /,"Says ")),
+    deliv?row("motorbike","Delivery fee","The customer pays the rider"):null);
+  openModal({title:`${deliv?"Delivery":"Pickup"} · ${p.customer_name||"Online order"}`, body,
+    footer:bk=>[el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Close"),
+      deliv?el("button",{class:"btn btn-ghost",onclick:copyMaxim},"Copy for Maxim"):null,
+      canWrite()?el("button",{class:"btn btn-brass",onclick:()=>{ bk.remove(); resumeParked(p); }},"Ring up"):null]});
+}
+/* the customer's note stays in view on the order after Ring up or Resume */
+function cartNotePanel(){
+  const n=String(CART_NOTE||"").trim(); if(!n) return null;
+  const dIc=x=>window.DrawnIcons?DrawnIcons.icon(x):document.createTextNode("");
+  const lines=n.split("\n").map(x=>x.trim()).filter(Boolean);
+  const isOnline=/^Online order /.test(lines[0]||"");
+  const cust=(lines.find(l=>/^Note: /.test(l))||"").replace(/^Note: /,"");
+  const extra=isOnline?lines.slice(1).filter(l=>!/^Note: /.test(l)&&!/^Maxim fee:/.test(l)).map(l=>l.replace(/\s*·\s*Pin:\s*https:\/\/\S+$/," (map pin on the order)")):[];
+  const main=isOnline?cust:n;
+  if(!main&&!extra.length) return null;
+  return el("div",{class:"cart-note"},
+    main?el("div",{class:"pk-note"}, dIc("notes"), el("span",{}, el("b",{},"Customer note: "), main)):null,
+    extra.length?el("div",{class:"cart-note-x"}, ...extra.map(l=>el("div",{},l))):null);
 }
 
 /* Parked orders as tickets: every order shows what's in it, and staff tick each drink as it's made.
@@ -5823,6 +5881,7 @@ function drawCart(){
   c.append(field("Date & time of sale", dateIn, CART_DATE?el("span",{}, "Logging a past sale. ", el("a",{href:"#",onclick:e=>{e.preventDefault(); CART_DATE=null; drawCart();}},"Use now")):null));
 
   const lines=el("div",{class:"lines"}); const keys=Object.keys(CART);
+  const cnp=keys.length?cartNotePanel():null; if(cnp) c.append(cnp);
   if(!keys.length) lines.append(el("div",{class:"empty",style:"padding:18px"},"Tap a menu card to add it"));
   keys.forEach(k=>{
     const line=CART[k], {item,qty}=line;
