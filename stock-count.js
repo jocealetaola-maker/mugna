@@ -226,6 +226,7 @@ async function scSave(lines, offN, val){
   for(const l of lines){ if(l.expected!=null && Math.abs(l.diff)<0.005) continue;
     try{ await upd("ingredients", l.ingredient_id, {stock_qty:l.counted}); }catch(e){ failed.push(l.name); } }
   await refresh("ingredients");
+  try{ if(typeof lfClearCounted==="function") await lfClearCounted(lines); }catch(_){}   // counted items stop being marked low
   if(failed.length) throw new Error(`Saved the count, but these items didn't update: ${failed.join(", ")}. Try editing them in Inventory.`);
   SC=null; scClearDraft(); SC_HISTORY=null;
   return row;

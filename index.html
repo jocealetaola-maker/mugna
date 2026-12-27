@@ -1567,6 +1567,7 @@ html.glass .app-ico .ai-sq{box-shadow:0 10px 20px -12px var(--c2),inset 0 1px 0 
 <div class="toasts" id="toasts"></div>
 
 <script src="stock-count.js"></script>
+<script src="low-flags.js"></script>
 <script src="shopping-list.js"></script>
 <script src="debt.js"></script>
 <script>
@@ -5854,6 +5855,7 @@ function renderPOS(root){
       mine ? el("button",{class:"btn btn-primary btn-med pa-clock",onclick:()=>clockOut(mine.id,mine.name)},"Clock Out")
            : el("button",{class:"btn btn-brass btn-med pa-clock",onclick:clockIn},"Clock In"),
       canSee(sectById("invcheck"))?invCheckButton():null,
+      typeof lfButton==="function"?lfButton():null,
       el("button",{class:"btn btn-ghost btn-sm",title:"Customer-facing menu",onclick:openCustomerKiosk},"🧋 Customer menu"),
       canOwnerView()?el("button",{class:"btn btn-ghost btn-med",id:"ownerViewBtn",title:"Open the owner screens in a new tab. This screen stays signed in.",onclick:openOwnerView},"👁 Owner view"):null),
     el("div",{class:"pa-tools"},
@@ -5866,6 +5868,7 @@ function renderPOS(root){
         ? el("button",{class:"btn btn-ghost btn-med",onclick:gcashApproveList},`✅ GCash to check (${(State.data.sales||[]).filter(s=>isActiveSale(s)&&s.gcash_status==="waiting").length})`):null)
   ));
 
+  if(typeof lfBanner==="function") root.append(lfBanner());
   const parkedWrap=el("div",{id:"parkedWrap",style:"margin-bottom:14px"}); root.append(parkedWrap); drawParked(parkedWrap);
 
   const grid=el("div",{class:"pos-grid"}), left=el("div",{});
@@ -5881,11 +5884,12 @@ function renderPOS(root){
     if(!items.length){ menuWrap.append(el("div",{class:"empty"}, filter==="__best"?"Best sellers appear after the first sales.":"No menu items yet. Add them in Menu.")); return; }
     items.forEach(it=>{
       const cc=catColor(it.category||"Other");
-      menuWrap.append(el("button",{class:"prod",style:`border-left:5px solid ${cc}`,onclick:()=>addToCart(it)},
+      const lfTag=typeof lfTileTag==="function"?lfTileTag(it):null;
+      menuWrap.append(el("button",{class:"prod"+(lfTag?" lf-blocked":""),style:`border-left:5px solid ${cc}`,onclick:()=>typeof lfTapDrink==="function"?lfTapDrink(it,()=>addToCart(it)):addToCart(it)},
         best.includes(it)?el("span",{class:"bestsellertag"},"⭐ Best seller"):null,
         el("div",{class:"ph"+(it.photo_url?"":" ph-none"),style:it.photo_url?`background-image:url('${it.photo_url}')`:`--cat-soft:${catSoft(it.category||"Other")}`}, it.photo_url?"":catEmoji(it.category)),
         el("div",{class:"pd"}, el("div",{class:"pn"},it.name), el("div",{class:"pp"},peso(it.price))),
-        lowStock(it)?el("span",{class:"lowtag"},"low"):null));
+        lfTag || (lowStock(it)?el("span",{class:"lowtag"},"low"):null)));
     });
   }
   const bar=el("div",{class:"kbar pos-cat-bar",style:"margin-bottom:14px"});
@@ -5970,10 +5974,10 @@ function drawCart(){
 
   if(State.v>=6 && !isOwner() && !myOpenShift()) c.append(el("button",{class:"btn btn-primary btn-block btn-pay",onclick:clockIn},"Clock in to start selling"));
   else {
-    c.append(el("button",{class:"btn btn-brass btn-block btn-pay",disabled:!keys.length,onclick:()=>askOrderName(openPayModal)}, giveFree?"Give free":"Pay"));
+    c.append(el("button",{class:"btn btn-brass btn-block btn-pay",disabled:!keys.length,onclick:()=>lfGuardOr(()=>askOrderName(openPayModal))}, giveFree?"Give free":"Pay"));
   }
   if(keys.length) c.append(el("div",{class:"kbar",style:"margin-top:8px"},
-    el("button",{class:"btn btn-ghost btn-sm",title:"Paid later: stock goes down now, the money isn't counted until it's paid",onclick:()=>typeof debtFromCart==="function"?debtFromCart():askOrderName(()=>completeSale({unpaid:true}))},"Tab"),
+    el("button",{class:"btn btn-ghost btn-sm",title:"Paid later: stock goes down now, the money isn't counted until it's paid",onclick:()=>lfGuardOr(()=>typeof debtFromCart==="function"?debtFromCart():askOrderName(()=>completeSale({unpaid:true})))},"Tab"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:parkOrder},"Park"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{clearCart();drawCart();}},"Clear")));
   drawCartBar();
@@ -5988,6 +5992,7 @@ function drawCartBar(){
     el("button",{class:"btn btn-brass",disabled:!n,onclick:()=>document.body.classList.add("cart-open")},"View order"));
 }
 
+function lfGuardOr(next){ return typeof lfGuard==="function" ? lfGuard(next) : next(); }
 function cartTotal(){ return Math.round((cartSubtotal()-calculatedDiscount()+(CART_TIP||0))*100)/100; }
 
 function openPayModal(){
@@ -6092,6 +6097,8 @@ async function completeSale(opts={}){
   const soldAtISO=CART_DATE?new Date(CART_DATE).toISOString():new Date().toISOString();
   tag=pastSaleTag(tag, soldAtISO); if(tag===null) return;
   const willDeduct=isToday(soldAtISO);
+  // low-stock marks: drinks that use a marked item need a count first (a fresh count clears the mark)
+  if(willDeduct && !opts.lfOk && typeof lfIdsForItems==="function"){ const lfIds=lfIdsForItems(items); if(lfIds.length) return lfCountModal(lfIds, ()=>completeSale({...opts, lfOk:true}), "order"); }
   const change = opts.gcashPart!=null ? ` (Cash ${peso(opts.tendered)} + GCash ${peso(opts.gcashPart)}, change ${peso(opts.tendered-opts.cashPart)})`
                : opts.tendered!=null ? ` (Paid ${peso(opts.tendered)}, change ${peso(opts.tendered-total)})` : "";
   const gNote = opts.gcashRef!=null && State.v<14 ? ` GCash ✓ checked by ${State.currentUser.name}${opts.gcashRef?` ref ${opts.gcashRef}`:""}` : "";
@@ -11400,6 +11407,7 @@ function renderInvCheck(root){
   const box=el("div",{class:"inv-wrap"}); root.append(box);
   const draw=()=>{
     box.innerHTML="";
+    if(typeof lfInvCard==="function") box.append(lfInvCard());
     const use=invUse(), cnt=invToCount(use), buyAll=invToBuy(use), buy=buyAll.filter(b=>b.qty>0);
     const neg=(State.data.ingredients||[]).filter(i=>i.stock_qty!=null && Number(i.stock_qty)<0).length;
     const lastFull=INV.last && INV.last.kind==="full" ? INV.last.count_date : null;
