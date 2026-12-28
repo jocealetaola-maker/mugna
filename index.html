@@ -1581,6 +1581,7 @@ html.glass .app-ico .ai-sq{box-shadow:0 10px 20px -12px var(--c2),inset 0 1px 0 
 <script src="shopping-list.js"></script>
 <script src="debt.js"></script>
 <script src="safe.js"></script>
+<script src="app-feel.js"></script>
 <script>
 /* ============================================================
    CONFIG
@@ -1614,7 +1615,7 @@ if (CONFIGURED) sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON, { global
 /* ---------- tiny helpers ---------- */
 const $ = (s,r=document)=>r.querySelector(s);
 const $$ = (s,r=document)=>[...r.querySelectorAll(s)];
-const el = (t,a={},...kids)=>{const n=document.createElement(t);for(const k in a){if(k==="class")n.className=a[k];else if(k==="html")n.innerHTML=a[k];else if(k.startsWith("on")&&typeof a[k]==="function")n.addEventListener(k.slice(2),a[k]);else if(a[k]!=null&&a[k]!==false)n.setAttribute(k,a[k]);}for(let kid of kids.flat()){if(kid==null||kid===false)continue;n.append(kid.nodeType?kid:document.createTextNode(kid));}return n;};
+const el = (t,a={},...kids)=>{const n=document.createElement(t);for(const k in a){if(k==="class")n.className=a[k];else if(k==="html")n.innerHTML=a[k];else if(k.startsWith("on")&&typeof a[k]==="function")n.addEventListener(k.slice(2),(k==="onclick"&&window.AppFeel)?AppFeel.wrapClick(a[k],n):a[k]);else if(a[k]!=null&&a[k]!==false)n.setAttribute(k,a[k]);}for(let kid of kids.flat()){if(kid==null||kid===false)continue;n.append(kid.nodeType?kid:document.createTextNode(kid));}return n;};
 const peso = n => "₱"+(Number(n)||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const pct = n => (Number(n)||0).toLocaleString("en-PH",{maximumFractionDigits:1})+"%";
 const todayISO = ()=> localISO(new Date());
@@ -2702,7 +2703,7 @@ function drawParkedTickets(wrap, rows){
     const lines=el("div",{class:"pk-lines"});
     items.forEach((li,idx)=>{
       const q=Number(li.qty)||1, m=pkMade(li), full=m>=q;
-      lines.append(el("button",{class:"pk-line"+(full?" made":m?" part":""),type:"button",
+      lines.append(el("button",{class:"pk-line"+(full?" made":m?" part":""),type:"button","data-i":idx,
           title:full?"Tap to untick":"Tap when it's made",
           onclick:canWrite()?()=>pkTick(p,idx,wrap):null},
         el("span",{class:"pk-box"}, full?dIc("check"):null),
@@ -2711,7 +2712,7 @@ function drawParkedTickets(wrap, rows){
           (li.addons||[]).length?el("span",{class:"pk-add"}, li.addons.map(a=>"+ "+a.name).join("  ")):null),
         q>1?el("span",{class:"pk-count mono"},`${m}/${q}`):null));
     });
-    grid.append(el("div",{class:"card pk-ticket"+(allDone?" done":"")+(paid?" paid":"")+age},
+    grid.append(el("div",{class:"card pk-ticket"+(allDone?" done":"")+(paid?" paid":"")+age,"data-pk":p.id},
       el("div",{class:"pk-top"}, el("span",{class:"pk-num mono"},`#${n+1}`), el("strong",{class:"pk-name"},p.label||"Order"),
         onTab?el("span",{class:"pk-paid tab"},dIc("notebook"),"On tab"):paid?el("span",{class:"pk-paid"},dIc("check"),`Paid${p.payment_method?" · "+(p.payment_method==="Split"?"Cash + GCash":p.payment_method):""}`):el("span",{class:"pk-amt mono"},peso(parkedTotal(p)))),
       el("div",{class:"pk-meta"}, dIc("clock"), el("span",{}, [t&&`${onTab?"On tab":paid?"Paid":"Parked"} ${t}`, p.created_at&&pkAge(p.created_at), old&&"from an earlier day", by&&`by ${by}`].filter(Boolean).join(" · "))),
@@ -6024,10 +6025,12 @@ function addToCart(it){
 
 function drawCart(){
   const c=$("#cartCard"); if(!c) return; c.innerHTML="";
-  c.append(el("div",{class:"cart-head"}, el("h3",{},"Current order"),
+  const nItems=Object.values(CART).reduce((a,l)=>a+l.qty,0);
+  c.append(el("div",{class:"cart-head"}, el("h3",{},"Current order", nItems?el("span",{class:"cart-count mono",id:"cartCount"},nItems):null),
     el("button",{class:"btn btn-ghost btn-sm sheet-close",onclick:()=>document.body.classList.remove("cart-open")},"Hide")));
+  // frequency of use: the past-sale date, discount and tip are rare, so they sit under "More" and the order + Pay stay together
   const dateIn=el("input",{class:"input",type:"datetime-local",value:CART_DATE||nowLocalISO(),onchange:e=>{CART_DATE=e.target.value||null; drawCart();}});
-  c.append(field("Date & time of sale", dateIn, CART_DATE?el("span",{}, "Logging a past sale. ", el("a",{href:"#",onclick:e=>{e.preventDefault(); CART_DATE=null; drawCart();}},"Use now")):null));
+  const dateField=field("Date & time of sale", dateIn, CART_DATE?el("span",{}, "Logging a past sale. ", el("a",{href:"#",onclick:e=>{e.preventDefault(); CART_DATE=null; drawCart();}},"Use now")):null);
 
   const lines=el("div",{class:"lines"}); const keys=Object.keys(CART);
   const cnp=keys.length?cartNotePanel():null; if(cnp) c.append(cnp);
@@ -6061,24 +6064,30 @@ function drawCart(){
   const discType=el("select",{class:"input",style:"width:84px",onchange:e=>{CART_DISC_TYPE=e.target.value; drawCart();}},
     el("option",{value:"amount",selected:CART_DISC_TYPE==="amount"},"₱"), el("option",{value:"percent",selected:CART_DISC_TYPE==="percent"},"%"));
   const tipIn=el("input",{class:"input",type:"number",min:"0",step:"0.01",value:CART_TIP||"",placeholder:"0.00",oninput:e=>{CART_TIP=parseFloat(e.target.value)||0; updTotals();}});
-  c.append(el("div",{class:"form-row"}, field("Discount", el("div",{style:"display:flex;gap:8px"},discIn,discType)), field("Tip ₱",tipIn)));
+  const more=el("details",{class:"cart-more"}, el("summary",{}, el("span",{},"More"), el("span",{class:"muted"},"Past sale date, discount, tip")),
+    dateField, el("div",{class:"form-row"}, field("Discount", el("div",{style:"display:flex;gap:8px"},discIn,discType)), field("Tip ₱",tipIn)));
+  if(CART_MORE || CART_DATE || CART_DISC || CART_TIP) more.open=true;
+  more.addEventListener("toggle",()=>{ CART_MORE=more.open; });
+  c.append(more);
 
-  c.append(el("div",{class:"tear"}));
-  c.append(el("div",{class:"totrow"},el("span",{},"Subtotal"),el("span",{class:"mono",id:"subRowVal"},peso(cartSubtotal()))));
-  c.append(el("div",{class:"totrow"},el("span",{},"Discount"),el("span",{class:"mono",id:"discRowVal"},"")));
-  c.append(el("div",{class:"totrow"},el("span",{},"Tip"),el("span",{class:"mono",id:"tipRowVal"},"")));
-  c.append(el("div",{class:"totrow grand"},el("span",{},"Total"),el("span",{class:"mono",id:"grandVal"},"")));
+  const foot=el("div",{class:"cart-foot"}); c.append(foot);
+  const discRow=el("div",{class:"totrow"},el("span",{},"Discount"),el("span",{class:"mono",id:"discRowVal"},""));
+  const tipRow=el("div",{class:"totrow"},el("span",{},"Tip"),el("span",{class:"mono",id:"tipRowVal"},""));
+  foot.append(el("div",{class:"totrow"},el("span",{},"Subtotal"),el("span",{class:"mono",id:"subRowVal"},peso(cartSubtotal()))), discRow, tipRow);
+  foot.append(el("div",{class:"totrow grand"},el("span",{},"Total"),el("span",{class:"mono",id:"grandVal"},"")));
   function updTotals(){
     const s=cartSubtotal(), d=calculatedDiscount();
     $("#discRowVal").textContent="−"+peso(d); $("#tipRowVal").textContent=peso(CART_TIP); $("#grandVal").textContent=peso(s-d+(CART_TIP||0));
+    discRow.classList.toggle("hide", !(d>0)); tipRow.classList.toggle("hide", !(CART_TIP>0));
+    const pa=c.querySelector(".pay-amt"); if(pa) pa.textContent=peso(s-d+(CART_TIP||0));
   }
   updTotals();
 
-  if(State.v>=6 && !isOwner() && !myOpenShift()) c.append(el("button",{class:"btn btn-primary btn-block btn-pay",onclick:clockIn},"Clock in to start selling"));
+  if(State.v>=6 && !isOwner() && !myOpenShift()) foot.append(el("button",{class:"btn btn-primary btn-block btn-pay",onclick:clockIn},"Clock in to start selling"));
   else {
-    c.append(el("button",{class:"btn btn-brass btn-block btn-pay",disabled:!keys.length,onclick:()=>lfGuardOr(()=>askOrderName(openPayModal))}, giveFree?"Give free":"Pay"));
+    foot.append(el("button",{class:"btn btn-brass btn-block btn-pay",disabled:!keys.length,onclick:()=>lfGuardOr(()=>askOrderName(openPayModal))}, el("span",{class:"pay-label"},giveFree?"Give free":"Pay"), keys.length&&!giveFree?el("span",{class:"pay-amt mono"},peso(cartTotal())):null));
   }
-  if(keys.length) c.append(el("div",{class:"kbar",style:"margin-top:8px"},
+  if(keys.length) foot.append(el("div",{class:"kbar cart-acts",style:"margin-top:8px"},
     el("button",{class:"btn btn-ghost btn-sm",title:"Paid later: stock goes down now, the money isn't counted until it's paid",onclick:()=>lfGuardOr(()=>typeof debtFromCart==="function"?debtFromCart():askOrderName(()=>completeSale({unpaid:true})))},"Tab"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:parkOrder},"Park"),
     el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{clearCart();drawCart();}},"Clear")));
@@ -6192,8 +6201,13 @@ function openSplitPayModal(){
     }},"Complete Sale")]});
   setTimeout(()=>cashIn.focus(),50);
 }
-let CART_PAY_LAST=null;
+let CART_PAY_LAST=null; let CART_MORE=false;
+// Doherty threshold: the till answers at once. One sale saves at a time (no double sale from a second tap),
+// the order shows "Saving sale" right away, and the full reload of the sales and stock lists runs after the order clears.
+let SALE_BUSY=false;
+function saleSaving(on){ SALE_BUSY=on; document.body.classList.toggle("sale-saving",on); }
 async function completeSale(opts={}){
+  if(SALE_BUSY) return toast("Still saving the last sale…");
   const m=ingMap();
   const items=cartToItems();
   if(!items.length) return;
@@ -6217,6 +6231,7 @@ async function completeSale(opts={}){
   if(State.v>=14 && opts.gcashSeen && isOwner()){ row.gcash_status="received"; row.gcash_checked_by=State.currentUser.name; row.gcash_checked_at=new Date().toISOString(); }
   if(CART_PAY==="Split"){ if(opts.gcashPart==null && !opts.unpaid) return toast("Use Pay to enter the cash and GCash parts","bad"); row.gcash_amount=opts.gcashPart??null; }
   if(State.acct.installed) row.cogs_amount=Math.round(items.reduce((a,li)=>a+cogsOfSaleLine(li,m)*li.qty,0)*100)/100;
+  saleSaving(true);
   try{
     const saved=await ins("sales", row);
     if(willDeduct) await deductInventory(items,+1);
@@ -6225,11 +6240,14 @@ async function completeSale(opts={}){
     if(opts.keepTicket && ticketItems.length && ticketItems.every(li=>(Number(li.made)||0)>=(Number(li.qty)||1))) opts.keepTicket=null;   // already all made: nothing left to make
     if(opts.keepTicket){ try{ await pkSavePaidTicket(saved, ticketItems, opts.keepTicket); await refresh("parked_orders"); ticketOk=true; }catch(_){ ticketOk=false; } }
     document.body.classList.remove("cart-open");
-    await Promise.all([refresh("sales"),refresh("ingredients")]);
-    clearCart(); drawCart(); drawSalesTable(); { const pw=$("#parkedWrap"); if(pw&&opts.keepTicket) drawParked(pw); }
+    if(saved && saved.id!=null && !(State.data.sales||[]).some(x=>x.id===saved.id)) State.data.sales=[saved, ...(State.data.sales||[])];
+    clearCart(); saleSaving(false); drawCart(); drawSalesTable(); { const pw=$("#parkedWrap"); if(pw&&opts.keepTicket) drawParked(pw); }
+    if(window.AppFeel) AppFeel.saleDone();
+    Promise.all([refresh("sales"),refresh("ingredients")]).then(()=>{ if(State.section==="pos"){ try{ drawSalesTable(); }catch(_){} } }).catch(()=>{});
     if(ticketOk===false) toast("Sale saved, but the Paid ticket didn't save. Make the order from the receipt","bad"); else
     toast(opts.unpaid?(opts.debt?`On ${row.customer_name||"the customer"}'s tab: ${peso(total)}`:"Saved as unpaid"):(opts.free?"Free drink given. Stock updated. The register did not change.":(opts.gcashPart!=null?`Sale complete · give ${peso(opts.tendered-opts.cashPart)} change · GCash ${peso(opts.gcashPart)} ${opts.gcashSeen?"received ✅":"to confirm"}`:opts.tendered!=null?`Sale complete · change ${peso(opts.tendered-total)}`:(CART_PAY_LAST==="GCash"&&State.v>=14?(opts.gcashSeen?"Sale complete · GCash received ✅":`Sale complete · GCash waiting for ${gcashConfirmerText()==="The owner"?"the owner":gcashConfirmerText()} to confirm`):"Sale complete"))),"ok");
   }catch(e){ toast(e.message||"Could not save the sale","bad"); }
+  finally{ if(SALE_BUSY) saleSaving(false); }
 }
 
 /* Float (date, amount, notes) */
