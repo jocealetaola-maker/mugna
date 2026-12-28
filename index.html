@@ -2062,6 +2062,17 @@ async function acctLogoutAll(){
 function cfg(){ return (State.data.settings && State.data.settings.config) || {}; }
 const DEFAULT_EXPENSE_CATS = ["Supplies","Ingredients","Inventory","Utilities","Rent","Transportation","Repairs & Maintenance","Marketing","Internet / Load","Miscellaneous"];
 function expenseCategories(){ const c=cfg().expense_categories; return Array.isArray(c)&&c.length ? c : DEFAULT_EXPENSE_CATS; }
+/* Simpler categories (Dec 28): old names in past entries are shown under the current list's names.
+   The database keeps what was typed, so the books and the BIR sheet don't move. */
+const EXP_GROUPS=[["Stock",/ingredient|inventory|stock|milk/i],["Supplies",/suppl|packag|dish|cup holder|consumable/i],["Salary",/salar|wage|payroll/i],
+  ["Repairs & setup",/repair|mainten|construct|electrical|light|furnit|appliance|sign|door|chair|equipment/i],
+  ["Rent & bills",/rent|utilit|internet|load|electric|water|wifi/i],["Transport",/transport|deliver|fuel|parking|gas/i]];
+function expCatShown(c){
+  const list=expenseCategories(); if(list.includes(c)) return c;
+  const hit=EXP_GROUPS.find(([g,re])=>re.test(c||"") && list.includes(g));
+  if(hit) return hit[0];
+  return list.includes("Other") ? "Other" : (c||"Other");
+}
 
 
 /* Dynamic Staff Profiles compiled from Database */
@@ -7086,7 +7097,7 @@ function renderExpenses(root){
   const sel=(key,opts)=>el("select",{class:"input",style:"width:auto;font-size:13px","aria-label":key,onchange:e=>{EXP_F[key]=e.target.value; go("expenses");}},
     ...opts.map(([v,l])=>el("option",{value:v,selected:EXP_F[key]===v},l)));
   const payAll=salaryLedgerRows();
-  const cats=[...new Set([...expenseCategories(),...(State.data.expenses||[]).map(e=>e.category).filter(Boolean),...(payAll.length?["Salary"]:[])])];
+  const cats=[...new Set([...expenseCategories(),...(State.data.expenses||[]).map(e=>expCatShown(e.category)).filter(Boolean),...(payAll.length?[expCatShown("Salary")]:[])])];
   root.append(el("div",{class:"section-head filters"},
     el("div",{class:"kbar"},
       periodFilter(EXP_F, ()=>go("expenses"), [["all","All time"]]),
@@ -7101,7 +7112,7 @@ function renderExpenses(root){
   let rawRows=filterPeriod(State.data.expenses, e=>(e.spent_at||localISO(e.created_at)).slice(0,10), EXP_F);
   if(EXP_F.src!=="all") rawRows=rawRows.filter(e=>(e.source||"Business")===EXP_F.src);
   if(EXP_F.partner!=="all") rawRows=rawRows.filter(e=>(e.partner_name||"")===EXP_F.partner);
-  if(EXP_F.cat!=="all") rawRows=rawRows.filter(e=>(e.category||"")===EXP_F.cat);
+  if(EXP_F.cat!=="all") rawRows=rawRows.filter(e=>expCatShown(e.category)===EXP_F.cat);
   if(EXP_F.status!=="all") rawRows=rawRows.filter(e=>(e.status||"approved").toLowerCase()===EXP_F.status);
   let payRows=filterPeriod(payAll, e=>e.spent_at, EXP_F);
   if(EXP_F.src!=="all") payRows=payRows.filter(e=>e.source===EXP_F.src);
@@ -7129,7 +7140,7 @@ function renderExpenses(root){
       el("td",{class:"muted",style:"white-space:nowrap"},fmtDate(e.spent_at)),
       el("td",{style:"font-weight:600"},e.supplier),
       el("td",{}, e.description, e._split?el("div",{class:"muted",style:"font-size:12.5px;margin-top:2px"},e._split):null),
-      el("td",{class:"muted"},"Salary"),
+      el("td",{class:"muted"},expCatShown("Salary")),
       el("td",{}, el("span",{class:"tag "+e.source.toLowerCase()}, e.source==="Business"?"Cash":e.source)),
       el("td",{}, el("span",{class:"tag cash"},"paid")),
       el("td",{class:"num"},peso(e.amount)),
@@ -7140,7 +7151,7 @@ function renderExpenses(root){
       el("td",{class:"muted",style:"white-space:nowrap"},fmtDate(e.spent_at||e.created_at)),
       el("td",{style:"font-weight:600"},e.supplier||"—"),
       el("td",{}, e.description||"—", e.receipt_url?el("a",{href:e.receipt_url,target:"_blank",rel:"noopener",class:"receipt-link",title:"Open receipt photo"}," 📎 Receipt"):null, State.v>=11?purchaseSummary(e):null),
-      el("td",{class:"muted"},e.category||"—"),
+      el("td",{class:"muted",title:expCatShown(e.category)!==e.category&&e.category?`Logged as ${e.category}`:null},expCatShown(e.category)),
       el("td",{}, el("span",{class:"tag "+((/paid from the OPEX bag/i.test(e.description||""))?"cash":(e.source||"business").toLowerCase())}, /paid from the OPEX bag/i.test(e.description||"")?"OPEX bag":e.source==="Business"||!e.source?"Cash":e.source==="Advance"?"Old partner cash":e.source), e.partner_name?el("span",{class:"muted",style:"font-size:12px"},` ${e.partner_name}`):null),
       el("td",{}, el("span",{class:"tag "+(st==="pending"?"fixed":st==="rejected"?"onetime":"cash")}, st)),
       el("td",{class:"num"},peso(e.amount)),
@@ -8889,7 +8900,7 @@ function healthFigures(a,b){
   const exps=(State.data.expenses||[]).filter(e=>approvedExpense(e)&&inSpan(dayKey(e.spent_at||e.created_at),a,b));
   const running=exps.filter(e=>!isStockCategory(e.category)&&!isOneTimeExp(e)&&!isStaffExp(e)&&!isBagDrop(e));
   const R=running.reduce((x,e)=>x+Number(e.amount||0),0);
-  const byCat={}; running.forEach(e=>{ const k=e.category||"Other"; byCat[k]=(byCat[k]||0)+Number(e.amount||0); });
+  const byCat={}; running.forEach(e=>{ const k=expCatShown(e.category); byCat[k]=(byCat[k]||0)+Number(e.amount||0); });
   const runs=(State.data.payroll_runs||[]).filter(r=>(r.status||"")!=="draft"&&inSpan(payrollDate(r),a,b));
   const staffExp=exps.filter(isStaffExp).reduce((x,e)=>x+Number(e.amount||0),0);
   const W=runs.length ? runs.reduce((x,r)=>x+Number(r.gross_pay??r.net_pay??0),0) : staffExp;
