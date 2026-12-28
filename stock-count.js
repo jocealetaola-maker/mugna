@@ -146,20 +146,25 @@ function scRenderSheet(root){
       const c=scCounted(id); diffEl.innerHTML=""; whyWrap.innerHTML="";
       if(c==null){ diffEl.append(el("span",{class:"muted"},"Not counted yet")); return; }
       const d=c-(exp||0), val=d*(Number(i.cost_per_unit)||0);
-      if(Math.abs(d)<0.005){ diffEl.append(el("span",{class:"sc-ok"},"✓ Matches")); return; }
-      diffEl.append(el("span",{class:d<0?"sc-less":"sc-more"}, `${d<0?"−":"+"}${scQty(Math.abs(d),i.unit)} (${d<0?"−":"+"}${peso(Math.abs(val))})`));
+      // what the stock becomes is the number they typed; the difference is only a note under it
+      diffEl.append(el("div",{class:"sc-new"}, el("span",{class:"muted"},"Stock becomes "), el("b",{},scQty(c,i.unit))));
+      if(Math.abs(d)<0.005){ diffEl.append(el("div",{class:"sc-ok sc-sub"},"Same as the POS")); return; }
+      diffEl.append(el("div",{class:"sc-sub "+(d<0?"sc-less":"sc-more")}, (exp!=null&&exp<0)
+        ? `The POS had ${scQty(exp,i.unit)}, which can't be right`
+        : `${scQty(Math.abs(d),i.unit)} ${d<0?"less":"more"} than the POS (${d<0?"−":"+"}${peso(Math.abs(val))})`));
       if(!SC.why[id]) SC.why[id]= d>0 && (exp||0)<0 ? "purchase" : "unknown";
       const sel=el("select",{class:"input","aria-label":"Why is it different",onchange:e=>{ SC.why[id]=e.target.value; scSaveDraft(); }},
         ...SC_REASONS.map(([k,l])=>el("option",{value:k,selected:SC.why[id]===k?"":null},l)));
       whyWrap.append(el("span",{class:"muted"},"Why?"), sel);
     };
     const num=(key,ph)=>{ const x=el("input",{class:"input",type:"number",inputmode:"decimal",step:"any",min:"0",placeholder:ph,value:v[key]??""});
-      x.addEventListener("input",()=>{ v[key]=x.value; refreshRow(); }); return x; };
+      x.addEventListener("input",()=>{ if(/-/.test(x.value) || Number(x.value)<0){ x.value=String(x.value).replace(/-/g,""); toast("Type what's on the shelf. A count can't be below zero.","bad"); }
+        v[key]=x.value; refreshRow(); }); return x; };
     const inputs = pack
       ? el("div",{class:"sc-inputs"}, el("label",{},num("packs","0"),el("span",{},`full packs (${scNum(pack)} ${i.unit||""})`)), el("label",{},num("loose","0"),el("span",{},`${i.unit||"units"} loose`)))
       : el("div",{class:"sc-inputs"}, el("label",{},num("loose","0"),el("span",{},i.unit||"units")));
     const expText = exp==null ? "POS isn't tracking this yet"
-      : exp<0 ? `POS expects ${scQty(exp,i.unit)}. Below zero usually means a purchase wasn't logged as stock.`
+      : exp<0 ? `POS has ${scQty(exp,i.unit)}, which can't be right. Type what's on the shelf and it becomes the stock.`
       : `POS expects ${scQty(exp,i.unit)}`;
     const r=el("div",{class:"sc-row card"},
       el("div",{class:"sc-name"}, el("strong",{},i.name), el("div",{class:"muted sc-exp"},expText)),
@@ -196,6 +201,8 @@ function scRenderSheet(root){
 async function scReview(){
   try{ await refresh("ingredients"); }catch(_){}
   const lines=[];
+  const neg=SC.ids.filter(id=>{ const c=scCounted(id); return c!=null && c<0; });
+  if(neg.length) return toast(`A count can't be below zero: ${neg.map(id=>(scIng(id)||{}).name).join(", ")}`,"bad");
   SC.ids.forEach(id=>{ const c=scCounted(id); if(c==null) return; const i=scIng(id); if(!i) return;
     const exp=i.stock_qty==null?null:Number(i.stock_qty), d=Math.round((c-(exp||0))*10000)/10000, cpu=Number(i.cost_per_unit)||0;
     lines.push({ingredient_id:id, name:i.name, unit:i.unit||"", expected:exp, counted:Math.round(c*10000)/10000, diff:d, cost_per_unit:cpu,
@@ -284,7 +291,7 @@ function scPickWeekly(){
 .sc-name strong{font-size:15px}.sc-exp{font-size:12.5px;margin-top:2px}
 .sc-inputs{display:flex;gap:8px}.sc-inputs label{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .sc-inputs .input{font-size:17px;padding:8px 10px}.sc-inputs span{font-size:11.5px;color:var(--muted,#7a6f62)}
-.sc-diff{font-weight:600;font-size:14px}.sc-ok{color:var(--sage,#4f7a52)}.sc-less{color:var(--clay,#b54a1c)}.sc-more{color:#1d6fb8}
+.sc-diff{font-weight:600;font-size:14px}.sc-new{font-size:16px}.sc-new b{font-size:20px}.sc-sub{font-size:12.5px;font-weight:500;margin-top:2px}.sc-ok{color:var(--sage,#4f7a52)}.sc-less{color:var(--clay,#b54a1c)}.sc-more{color:#1d6fb8}
 .sc-why{grid-column:1/-1;display:flex;gap:8px;align-items:center}.sc-why:empty{display:none}.sc-why select{max-width:320px}
 .sc-foot{position:sticky;bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.12);z-index:5}
 .sc-tot{display:flex;gap:22px}.sc-tot>div{display:flex;flex-direction:column;font-size:13px}.sc-tot strong{font-size:17px}

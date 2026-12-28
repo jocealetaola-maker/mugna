@@ -3316,8 +3316,9 @@ async function deductInventory(items, sign){
       deltas[r.ingredient_id]=(deltas[r.ingredient_id]||0)+ r.qty*li.qty*sign;
     });});
   for(const id in deltas){const ing=m[id]; if(!ing||ing.stock_qty==null)continue;
-    const next=Number(ing.stock_qty)-deltas[id];
-    try{await upd("ingredients",id,{stock_qty:next});}catch(_){}}
+    let next=Number(ing.stock_qty)-deltas[id];
+    if(deltas[id]>0 && next<0) next=0;   // stock can't go below zero; 0 on an item that sells means "count it"
+    try{await upd("ingredients",id,{stock_qty:Math.round(next*10000)/10000});}catch(_){}}
 }
 
 function inRange(dateStr, range){
@@ -7491,7 +7492,8 @@ function quickExpense(){
         const i=ings().find(x=>x.id===X.cur.ingredient_id), pack=Number(i&&i.pack_size)>0;
         const qtyOf=()=>{ const v=parseFloat(X.cur.n)||0; return X.cur.mode==="packs"&&pack ? v*Number(i.pack_size) : v; };
         const after=el("div",{class:"xw-after"});
-        const upAfter=()=>{ after.textContent=`In stock now ${fmtQty(Number(i.stock_qty||0),i.unit)}`+(qtyOf()?`, after this ${fmtQty(Number(i.stock_qty||0)+qtyOf(),i.unit)}`:""); };
+        const st0=Number(i.stock_qty||0), base=Math.max(0,st0);
+        const upAfter=()=>{ after.textContent=(st0<0?`The POS had ${fmtQty(st0,i.unit)}, so this starts from 0`:`In stock now ${fmtQty(st0,i.unit)}`)+(qtyOf()?`, after this ${fmtQty(base+qtyOf(),i.unit)}`:""); };
         const n=el("input",{class:"input big-input",type:"number",min:"0",step:"any",inputmode:"decimal",value:X.cur.n,placeholder:X.cur.mode==="packs"?"How many packs":`How many ${i.unit||""}`.trim(),oninput:e=>{ X.cur.n=e.target.value; upAfter(); }});
         const step=d=>{ X.cur.n=String(Math.max(0,(parseFloat(X.cur.n)||0)+d)); n.value=X.cur.n; upAfter(); };
         const seg=pack?el("div",{class:"seg",style:"margin:0 0 8px"},
@@ -7622,7 +7624,8 @@ function restock(i){
       el("button",{type:"button",class:mode==="packs"?"on":"","aria-pressed":String(mode==="packs"),disabled:canPacks?null:"",onclick:()=>{mode="packs"; drawMode();}},"Packs"),
       el("button",{type:"button",class:mode==="units"?"on":"","aria-pressed":String(mode==="units"),onclick:()=>{mode="units"; drawMode();}}, i.unit||"Units"));
     add.placeholder = mode==="packs" ? "Packs added" : `${i.unit||"units"} added`; upHint(); };
-  const upHint=()=>{ hint.textContent=`In stock now: ${fmtQty(i.stock_qty??0,i.unit)}`+(qty()?` → ${fmtQty(Number(i.stock_qty||0)+qty(),i.unit)}`:""); };
+  const base=()=>Math.max(0,Number(i.stock_qty||0));
+  const upHint=()=>{ hint.textContent=(Number(i.stock_qty)<0?`The POS had ${fmtQty(i.stock_qty,i.unit)}, so this starts from 0`:`In stock now: ${fmtQty(i.stock_qty??0,i.unit)}`)+(qty()?` → ${fmtQty(base()+qty(),i.unit)}`:""); };
   add.addEventListener("input",upHint); drawMode();
   const cost=el("input",{class:"input",type:"number",step:"0.01",placeholder:"₱ total paid (optional)"});
   const src=el("select",{class:"input"}, ...noBank([["Business","Cash register"],["GCash","GCash"],["Bank","Bank"],["Personal","Personal money"]]).map(([v,l])=>el("option",{value:v},l)));
@@ -7641,7 +7644,7 @@ function restock(i){
               category:"Inventory",amount:c,expense_type:"Consumables",source:src.value,status:isOwner()?"approved":"pending",...(shiftTag()||{}),
               purchase_items:[{lid:newLid(), ingredient_id:i.id, name:i.name, unit:i.unit, mode, packs: mode==="packs"?v:null, qty:n, amount:Math.round(c*100)/100, update_cost:upCost.checked}]});
           } else {
-            await upd("ingredients",i.id,{stock_qty:Number(i.stock_qty||0)+n});
+            await upd("ingredients",i.id,{stock_qty:Math.max(0,Number(i.stock_qty||0))+n});
             if(c>0) await ins("expenses",{spent_at:todayISO(),supplier:"",description:`Restock: ${n} ${i.unit||""} ${i.name} (${State.currentUser.name})`,
               category:"Inventory",amount:c,expense_type:"Consumables",source:src.value,status:isOwner()?"approved":"pending"});
           }
@@ -7724,6 +7727,7 @@ function addonChips(k, redraw){
 function applyAddons(recipe, defs, m){
   let lines=(recipe||[]).map(r=>({ingredient_id:r.ingredient_id, qty:Number(r.qty)||0}));
   defs.forEach(d=>(d.swaps||[]).forEach(sw=>{ lines.forEach(l=>{ if(sw.from&&sw.to&&l.ingredient_id===sw.from) l.ingredient_id=sw.to; }); }));
+  defs.forEach(d=>(d.swaps||[]).forEach(sw=>{ if(sw.drop&&sw.from) lines=lines.filter(l=>l.ingredient_id!==sw.from); }));   // "leave out" (Hot: no ice, no straw)
   const mult=defs.reduce((a,d)=>a*(Number(d.multiplier)||1),1);
   if(mult!==1) lines.forEach(l=>{ const ing=m[l.ingredient_id]; if(!(ing&&PACKAGING_RX.test(ing.name||""))) l.qty*=mult; });
   defs.forEach(d=>(d.adds||[]).forEach(ad=>{ if(ad.ingredient_id&&Number(ad.qty)>0) lines.push({ingredient_id:ad.ingredient_id, qty:Number(ad.qty)}); }));
@@ -7760,6 +7764,7 @@ function computeSwapReport(sales){
 function addonSummary(a){
   const m=ingMap(), nm=id=>m[id]?.name||"?", parts=[];
   (a.swaps||[]).filter(x=>x.from&&x.to).forEach(x=>parts.push(`${nm(x.from)} → ${nm(x.to)}`));
+  (a.swaps||[]).filter(x=>x.from&&x.drop).forEach(x=>parts.push(`no ${nm(x.from)}`));
   if(a.multiplier&&Number(a.multiplier)!==1) parts.push(`recipe × ${Number(a.multiplier)}`);
   (a.adds||[]).filter(x=>x.ingredient_id).forEach(x=>parts.push(`+ ${x.qty} ${m[x.ingredient_id]?.unit||""} ${nm(x.ingredient_id)}`));
   return parts.join(" · ") || "Price only";
@@ -7907,7 +7912,7 @@ function editMenuItem(it){
 function renderAddons(root){
   root.append(topbar("Add-ons","Extras staff can tap on a drink in the current order"));
   if(!State.has02){ root.append(el("div",{class:"notice"},"Run 02_mugna_menu_addons.sql in the Supabase SQL Editor, then reload, to start adding add-ons.")); return; }
-  root.append(el("div",{class:"section-head"}, el("p",{class:"muted",style:"margin:0;max-width:60ch"},"Each add-on is offered on the categories you pick. It can swap an ingredient (regular milk → oat milk), scale the recipe (upsize), or add an ingredient (extra shot)."),
+  root.append(el("div",{class:"section-head"}, el("p",{class:"muted",style:"margin:0;max-width:60ch"},"Each add-on is offered on the categories you pick. It can swap an ingredient (regular milk → oat milk), leave one out (hot: no ice), scale the recipe (upsize), or add an ingredient (extra shot)."),
     el("button",{class:"btn btn-brass btn-sm",onclick:()=>editAddon()},"+ Add-on")));
   const list=[...(State.data.addons||[])].sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)||String(a.name).localeCompare(b.name));
   if(!list.length){
@@ -7946,9 +7951,14 @@ function editAddon(a){
   let cats=new Set(a?.categories||[]);
   const catBox=el("div",{class:"kbar"});
   menuCategories().forEach(c=>{ const b=el("button",{class:"chip"+(cats.has(c)?" on":""),"aria-pressed":String(cats.has(c)),onclick:()=>{ cats.has(c)?cats.delete(c):cats.add(c); b.classList.toggle("on"); b.setAttribute("aria-pressed",String(cats.has(c))); preview(); }},c); catBox.append(b); });
-  let swaps=(a?.swaps||[]).map(x=>({...x})), adds=(a?.adds||[]).map(x=>({...x}));
+  let swaps=(a?.swaps||[]).filter(x=>!x.drop).map(x=>({...x})), adds=(a?.adds||[]).map(x=>({...x}));
+  let drops=(a?.swaps||[]).filter(x=>x.drop).map(x=>({from:x.from}));
   const ingSel=(val,on)=>el("select",{class:"input",onchange:e=>{on(e.target.value); preview();}}, el("option",{value:""},"Choose ingredient"), ...ings.map(i=>el("option",{value:i.id,selected:i.id===val},i.name)));
-  const swapBox=el("div",{}), addBox=el("div",{}), prev=el("div",{class:"recipe-sum"});
+  const swapBox=el("div",{}), addBox=el("div",{}), dropBox=el("div",{}), prev=el("div",{class:"recipe-sum"});
+  function drawDrops(){ dropBox.innerHTML="";
+    drops.forEach((dr,idx)=>dropBox.append(el("div",{class:"recipe-row swap"}, ingSel(dr.from,v=>dr.from=v), el("span",{class:"muted"},"left out"), el("span",{}),
+      el("button",{class:"iconbtn",title:"Remove",onclick:()=>{drops.splice(idx,1); drawDrops(); preview();}},"✕"))));
+    dropBox.append(el("button",{class:"btn btn-ghost btn-sm",onclick:()=>{drops.push({from:""}); drawDrops();}},"+ Leave out an ingredient")); }
   function drawSwaps(){ swapBox.innerHTML="";
     swaps.forEach((sw,idx)=>swapBox.append(el("div",{class:"recipe-row swap"}, ingSel(sw.from,v=>sw.from=v), el("span",{class:"muted"},"→"), ingSel(sw.to,v=>sw.to=v),
       el("button",{class:"iconbtn",title:"Remove",onclick:()=>{swaps.splice(idx,1); drawSwaps(); preview();}},"✕"))));
@@ -7962,17 +7972,18 @@ function editAddon(a){
     prev.innerHTML="";
     const sample=State.data.menu.find(x=>cats.has(x.category||"") && (x.recipe||[]).length);
     if(!sample) return prev.append(el("span",{class:"muted"},"Pick a category to see the cost effect on a drink."));
-    const d={swaps,adds,multiplier:parseFloat(mult.value)||null}, base=costOfLines(applyAddons(sample.recipe,[],m),m), w=costOfLines(applyAddons(sample.recipe,[d],m),m);
+    const d={swaps:[...swaps,...drops.filter(x=>x.from).map(x=>({from:x.from,drop:true}))],adds,multiplier:parseFloat(mult.value)||null}, base=costOfLines(applyAddons(sample.recipe,[],m),m), w=costOfLines(applyAddons(sample.recipe,[d],m),m);
     const p=parseFloat(price.value)||0;
     prev.append(el("div",{}, el("span",{class:"muted"},`${sample.name} cost`), el("strong",{class:"mono"},`${peso(base)} → ${peso(w)}`)),
       el("div",{}, el("span",{class:"muted"},"Add-on earns after cost"), el("strong",{class:"mono",style:`color:${p-(w-base)<0?"var(--clay)":"var(--sage)"}`},peso(p-(w-base)))));
   }
   [price,mult].forEach(x=>x.addEventListener("input",preview));
-  drawSwaps(); drawAdds(); preview();
+  drawSwaps(); drawAdds(); drawDrops(); preview();
   openModal({title:a?`Edit ${a.name}`:"New add-on",body:el("div",{},
       el("div",{class:"form-row"},field("Name",name),field("Price (₱)",price)),
       field("Offered on these categories",catBox),
       el("h4",{class:"sub-h"},"Swap ingredients"), el("p",{class:"help",style:"margin-top:0"},"Same amount, different ingredient. Example: Fresh milk → Oat milk."), swapBox,
+      el("h4",{class:"sub-h"},"Leave out ingredients"), el("p",{class:"help",style:"margin-top:0"},"Taken out of the drink's recipe. Example: Hot leaves out the ice and the straw."), dropBox,
       el("h4",{class:"sub-h"},"Scale the recipe"), field("Multiplier",mult,"Example: 1.33 turns a 12 oz recipe into 16 oz. Cups, lids and straws are not scaled; swap the cup above if it changes."),
       el("h4",{class:"sub-h"},"Add ingredients"), el("p",{class:"help",style:"margin-top:0"},"Example: Extra shot adds 18 g espresso beans."), addBox,
       prev,
@@ -7982,7 +7993,7 @@ function editAddon(a){
         if(!name.value.trim()) return toast("Add a name","bad");
         if(!cats.size) return toast("Pick at least one category","bad");
         const row={name:name.value.trim(),price:parseFloat(price.value)||0,categories:[...cats],
-          swaps:swaps.filter(x=>x.from&&x.to&&x.from!==x.to), adds:adds.filter(x=>x.ingredient_id&&Number(x.qty)>0).map(x=>({ingredient_id:x.ingredient_id,qty:Number(x.qty)})),
+          swaps:[...swaps.filter(x=>x.from&&x.to&&x.from!==x.to), ...[...new Set(drops.map(x=>x.from).filter(Boolean))].map(f=>({from:f,drop:true}))], adds:adds.filter(x=>x.ingredient_id&&Number(x.qty)>0).map(x=>({ingredient_id:x.ingredient_id,qty:Number(x.qty)})),
           multiplier:parseFloat(mult.value)>0?parseFloat(mult.value):null, active:active.checked, sort_order:parseInt(sort.value)||0};
         try{ a?await upd("addons",a.id,row):await ins("addons",row); await refresh("addons"); bk.remove(); go("addons"); toast("Add-on saved","ok"); }
         catch(e){ toast(e.message,"bad"); }
@@ -11500,6 +11511,7 @@ function invToCount(use){
     const st=i.stock_qty==null?null:Number(i.stock_qty), wk=use[i.id]||0, last=counts[i.id]||null, age=invDays(last);
     let why=null, rank=9;
     if(st!=null && st<0){ why="Below zero, needs a count"; rank=0; }
+    else if(st!=null && st<=0 && wk>0){ why="Out in the POS, count it"; rank=0; }
     else if(wk>0 && INV.counts && !last){ why="Used in drinks, never counted"; rank=1; }
     else if(wk>0 && age>7 && last){ why=`Last counted ${age} days ago`; rank=2; }
     else if(wk>0 && st!=null && st<wk){ why="Less than a week left"; rank=3; }
