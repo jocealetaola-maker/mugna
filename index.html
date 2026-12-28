@@ -7071,26 +7071,107 @@ function salaryLedgerRows(){
   return out;
 }
 // one line per staff: what Payroll paid in the shown dates, and weeks not marked paid yet
-function salaryStrip(payRows){
+function salaryStrip(payRows, typedRows){
   const runs=State.data.payroll_runs||[];
   const today=localISO(new Date());
   const keyOf=r=>r.staff_id||r.employee_id||r.employee_name;
   const open=runs.filter(r=>String(r.status||"").toLowerCase()!=="paid" && r.week_start && r.week_start<=today
     && !(State.data.payroll_payments||[]).some(pp=>pp.run_id===r.id));
-  const keys=[...new Set([...payRows.map(r=>r.staff_key), ...open.map(keyOf)])];
+  const typed=(typedRows||[]).map(e=>({e, k:staffOfExpense(e)}));
+  const keys=[...new Set([...payRows.map(r=>r.staff_key), ...typed.filter(t=>t.k).map(t=>t.k), ...open.map(keyOf)])];
+  const loose=typed.filter(t=>!t.k);
   if(!keys.length) return null;
   const name=k=> (payRows.find(r=>r.staff_key===k)?.supplier) || (open.find(r=>keyOf(r)===k)?.employee_name) || (State.data.staff_roster||[]).find(x=>x.id===k)?.name || "Staff";
   return el("div",{class:"card salary-strip",style:"padding:12px 14px;margin-bottom:12px"},
     el("div",{style:"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"},
       el("strong",{},"Salary"),
       el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("payroll")},"Open Payroll")),
-    ...keys.map(k=>{ const mine=payRows.filter(r=>r.staff_key===k), weeks=open.filter(r=>keyOf(r)===k);
-      const last=mine.map(r=>r.spent_at).sort().pop();
+    ...keys.map(k=>{ const mine=[...payRows.filter(r=>r.staff_key===k), ...typed.filter(t=>t.k===k).map(t=>t.e)], weeks=open.filter(r=>keyOf(r)===k);
+      const last=mine.map(r=>(r.spent_at||"").slice(0,10)).sort().pop();
       return el("div",{class:"muted",style:"font-size:13.5px;margin:2px 0"},
         el("span",{style:"font-weight:600"},name(k)), ` · ${peso(mine.reduce((a,r)=>a+Number(r.amount||0),0))} paid in these dates`,
         last?` · last paid ${fmtDate(last)}`:"",
         weeks.length?el("span",{class:"tag fixed",style:"margin-left:6px"},`${weeks.length} week${weeks.length===1?"":"s"} not marked paid`):null); }),
-    el("div",{class:"help",style:"margin-top:6px"},"Salary paid in Payroll shows here too. The books count it once, from Payroll."));
+    loose.length?el("div",{class:"muted",style:"font-size:13.5px;margin:2px 0"},`Salary typed in for someone not on the staff list · ${peso(loose.reduce((a,t)=>a+Number(t.e.amount||0),0))}`):null,
+    el("div",{class:"help",style:"margin-top:6px"},"Salary paid in Payroll or typed in as an expense both show here. Each payment is counted once in the books."));
+}
+
+/* Salary typed in as an expense, linked to its Payroll week(s) (Dec 28).
+   The week is marked paid with ₱0 and "Logged as expense", so the books only count the expense,
+   and the week no longer shows as unpaid. The link is kept in payroll_runs.details.paid_by_expense. */
+const PAID_BY_EXPENSE="Logged as expense";
+const runExpenseLink = r => (r && r.details && r.details.paid_by_expense) || null;
+function linkedRunsOf(expId){ return (State.data.payroll_runs||[]).filter(r=>runExpenseLink(r)?.id===expId); }
+function staffOfExpense(e){
+  const roster=State.data.staff_roster||[];
+  if(e.staff_id && roster.some(r=>r.id===e.staff_id) && isSalaryCat(e.category)) return e.staff_id;
+  const linked=linkedRunsOf(e.id)[0]; if(linked) return linked.staff_id||linked.employee_id;
+  const txt=`${e.supplier||""} ${e.description||""}`.toLowerCase();
+  const hit=roster.find(r=>{ const first=String(r.name||"").trim().split(/\s+/)[0].toLowerCase(); return first.length>2 && new RegExp("\\b"+first.replace(/[^a-z]/g,"")+"\\b").test(txt); });
+  return hit?hit.id:null;
+}
+async function payWeekLinkModal(exp){
+  if(!isOwner() || !exp) return;
+  const roster=(State.data.staff_roster||[]).filter(r=>r.active!==false);
+  if(!roster.length) return;
+  const today=localISO(new Date());
+  const sun=d=>{ const x=new Date(d+"T00:00:00"); x.setDate(x.getDate()-x.getDay()); return localISO(x); };
+  let staffId=staffOfExpense(exp)||roster[0].id;
+  const pick=new Set(linkedRunsOf(exp.id).map(r=>r.week_start));
+  const box=el("div",{}), info=el("div",{class:"help",style:"margin-top:8px"});
+  let weeks=[];
+  async function load(){
+    box.innerHTML=""; box.append(el("div",{class:"muted"},"Loading weeks..."));
+    const runs=(State.data.payroll_runs||[]).filter(r=>(r.staff_id||r.employee_id)===staffId && r.week_start);
+    const starts=new Set(runs.filter(r=>String(r.status||"").toLowerCase()!=="paid" || runExpenseLink(r)?.id===exp.id).map(r=>r.week_start));
+    starts.add(sun(today)); const prevW=new Date(sun(today)+"T00:00:00"); prevW.setDate(prevW.getDate()-7); starts.add(localISO(prevW));
+    const list=[...starts].filter(w=>w<=today).sort().reverse().slice(0,12);
+    weeks=(await Promise.all(list.map(async w=>{ try{ const d=await rpc("rpc_payroll_week",{p_token:ownerTok(),p_start:w}); const st=(d.staff||[]).find(x=>x.staff_id===staffId);
+        return st?{week:w, net:Number(st.net||0), status:st.run_status, run_id:st.run_id}:null; }catch(_){ return null; } }))).filter(Boolean)
+      .filter(w=>w.status!=="paid" || pick.has(w.week));
+    draw();
+  }
+  function draw(){
+    box.innerHTML="";
+    if(!weeks.length){ box.append(el("div",{class:"muted"},"No unpaid weeks for this person.")); info.textContent=""; return; }
+    weeks.forEach(w=>box.append(el("label",{class:"check",style:"display:flex;gap:8px;align-items:center;margin:6px 0"},
+      el("input",{type:"checkbox",checked:pick.has(w.week),onchange:e=>{ e.target.checked?pick.add(w.week):pick.delete(w.week); sum(); }}),
+      el("span",{},`Week of ${payWeekLabel(w.week)}`), el("span",{class:"muted"},` · pay ${peso(w.net)}`), w.week===sun(today)?el("span",{class:"tag fixed",style:"margin-left:6px"},"this week"):null)));
+    sum();
+  }
+  function sum(){
+    const tot=weeks.filter(w=>pick.has(w.week)).reduce((a,w)=>a+w.net,0), diff=Math.round((Number(exp.amount||0)-tot)*100)/100;
+    info.textContent = !pick.size ? "Pick the week or weeks this pay was for." :
+      `Weeks picked: ${peso(tot)}. This expense: ${peso(exp.amount)}.` + (Math.abs(diff)<0.01?" They match.":diff>0?` The expense is ${peso(diff)} more.`:` The expense is ${peso(-diff)} less.`);
+  }
+  const who=el("select",{class:"input",onchange:e=>{ staffId=e.target.value; pick.clear(); load(); }}, ...roster.map(r=>el("option",{value:r.id,selected:r.id===staffId},r.name)));
+  openModal({title:"Which Payroll week was this pay for?",
+    body:el("div",{}, el("p",{class:"muted",style:"margin-top:0"},`${exp.supplier||exp.description||"Salary"} · ${peso(exp.amount)} on ${fmtDate(exp.spent_at)}. Those weeks will show as paid in Payroll, and the books count this pay once, from this expense.`),
+      field("Who was paid", who), box, info),
+    footer:bk=>[ el("button",{class:"btn btn-ghost",onclick:()=>bk.remove()},"Not for a Payroll week"),
+      el("button",{class:"btn btn-brass",onclick:async ev=>{
+        ev.target.disabled=true;
+        try{
+          const prev=linkedRunsOf(exp.id);
+          for(const r of prev) if(!pick.has(r.week_start)) await upd("payroll_runs",r.id,{status:"approved",amount_paid:null,payment_method:null,payout_date:null,paid_by:null,details:{...(r.details||{}),paid_by_expense:null}});
+          for(const w of weeks.filter(x=>pick.has(x.week))){
+            let runId=w.run_id;
+            if(!runId){ await rpc("rpc_payroll_save",{p_token:ownerTok(),p_staff:staffId,p_start:w.week,p_adjust:null,p_status:null,p_method:null}); await refresh("payroll_runs");
+              runId=(State.data.payroll_runs||[]).find(r=>(r.staff_id||r.employee_id)===staffId && r.week_start===w.week)?.id; }
+            if(!runId) throw new Error(`Couldn't find the Payroll week of ${payWeekLabel(w.week)}`);
+            const r=(State.data.payroll_runs||[]).find(x=>x.id===runId)||{};
+            if(runExpenseLink(r)?.id===exp.id) continue;
+            await upd("payroll_runs",runId,{status:"paid",amount_paid:0,payment_method:PAID_BY_EXPENSE,payout_date:(exp.spent_at||today).slice(0,10),paid_by:State.currentUser?.name||"Owner",
+              details:{...(r.details||{}),paid_by_expense:{id:exp.id,amount:Number(exp.amount||0),week_pay:w.net,on:today}}});
+          }
+          const st=roster.find(r=>r.id===staffId);
+          if(exp.staff_id!==staffId) await upd("expenses",exp.id,{staff_id:staffId,staff_name:st?.name||null});
+          await Promise.all([refresh("payroll_runs"),refresh("expenses")]); bk.remove();
+          if(State.section==="expenses"||State.section==="payroll") go(State.section);
+          toast(pick.size?`Linked to ${pick.size} Payroll week${pick.size===1?"":"s"}, marked paid`:"Saved","ok");
+        }catch(e){ ev.target.disabled=false; toast(e.message,"bad"); }
+      }},"Mark these weeks paid")]});
+  load();
 }
 function renderExpenses(root){
   root.append(topbar("Expense Ledger","Every expense logged, with approvals"));
@@ -7119,7 +7200,7 @@ function renderExpenses(root){
   if(EXP_F.partner!=="all") payRows=[];
   if(EXP_F.cat!=="all" && !isSalaryCat(EXP_F.cat)) payRows=[];
   if(EXP_F.status!=="all" && EXP_F.status!=="approved") payRows=[];
-  if(isOwner() && (EXP_F.cat==="all"||isSalaryCat(EXP_F.cat)) && EXP_F.partner==="all"){ const strip=salaryStrip(payRows); if(strip) root.append(strip); }
+  if(isOwner() && (EXP_F.cat==="all"||isSalaryCat(EXP_F.cat)) && EXP_F.partner==="all"){ const strip=salaryStrip(payRows, rawRows.filter(e=>isSalaryCat(e.category)&&approvedExpense(e))); if(strip) root.append(strip); }
   rawRows=[...rawRows,...payRows];
   root.append(renderTableControls("expenses","Search expenses...",()=>go("expenses")));
   const rows=applySortAndFilter(rawRows,"expenses",["description","supplier","category","source","amount","status"],"spent_at");
@@ -7150,7 +7231,7 @@ function renderExpenses(root){
       canBulk?el("td",{},el("input",{type:"checkbox",checked:EXP_SEL.has(e.id),"aria-label":"Select this expense",onchange:ev=>{ ev.target.checked?EXP_SEL.add(e.id):EXP_SEL.delete(e.id); drawBulk(); ev.target.closest("tr").classList.toggle("row-sel",ev.target.checked); }})):null,
       el("td",{class:"muted",style:"white-space:nowrap"},fmtDate(e.spent_at||e.created_at)),
       el("td",{style:"font-weight:600"},e.supplier||"—"),
-      el("td",{}, e.description||"—", e.receipt_url?el("a",{href:e.receipt_url,target:"_blank",rel:"noopener",class:"receipt-link",title:"Open receipt photo"}," 📎 Receipt"):null, State.v>=11?purchaseSummary(e):null),
+      el("td",{}, e.description||"—", isSalaryCat(e.category)&&linkedRunsOf(e.id).length?el("div",{class:"muted",style:"font-size:12.5px;margin-top:2px"},"Payroll: "+linkedRunsOf(e.id).map(r=>payWeekLabel(r.week_start)).join(", ")):null, e.receipt_url?el("a",{href:e.receipt_url,target:"_blank",rel:"noopener",class:"receipt-link",title:"Open receipt photo"}," 📎 Receipt"):null, State.v>=11?purchaseSummary(e):null),
       el("td",{class:"muted",title:expCatShown(e.category)!==e.category&&e.category?`Logged as ${e.category}`:null},expCatShown(e.category)),
       el("td",{}, el("span",{class:"tag "+((/paid from the OPEX bag/i.test(e.description||""))?"cash":(e.source||"business").toLowerCase())}, /paid from the OPEX bag/i.test(e.description||"")?"OPEX bag":e.source==="Business"||!e.source?"Cash":e.source==="Advance"?"Old partner cash":e.source), e.partner_name?el("span",{class:"muted",style:"font-size:12px"},` ${e.partner_name}`):null),
       el("td",{}, el("span",{class:"tag "+(st==="pending"?"fixed":st==="rejected"?"onetime":"cash")}, st)),
@@ -7158,6 +7239,7 @@ function renderExpenses(root){
       el("td",{}, el("div",{class:"row-actions"},
         st==="pending"?el("button",{class:"iconbtn",title:"Approve",onclick:()=>approveExpense(e)},"✓"):null,
         st==="pending"?el("button",{class:"iconbtn",title:"Reject",onclick:async()=>{try{await upd("expenses",e.id,{status:"rejected"}); await Promise.all([refresh("expenses"),refresh("ingredients")]); go("expenses"); toast("Rejected","ok");}catch(err){toast(err.message,"bad");}}},"✕"):null,
+        isOwner()&&isSalaryCat(e.category)&&st!=="rejected"?el("button",{class:"btn btn-ghost btn-sm",title:"Mark the Payroll week or weeks this pay was for",onclick:()=>payWeekLinkModal(e)},linkedRunsOf(e.id).length?"Weeks":"Link week"):null,
         el("button",{class:"iconbtn",title:"Edit",onclick:()=>editExpense(e)},"✎"),
         el("button",{class:"iconbtn",title:"Delete",onclick:()=>confirmDel("this expense",async()=>{await del("expenses",e.id);await Promise.all([refresh("expenses"),refresh("ingredients")]);go("expenses");})},"🗑")))));
   });
@@ -7518,6 +7600,7 @@ function quickExpenseClassic(){
         if(fromBag){ let ok=false; try{ ok=await noteBagSpend(a, date.value||todayISO(), notes.value.trim(), saved&&saved.id); }catch(_){} if(!ok) toast("Saved, but the OPEX bag total didn't go down. Fix it on the OPEX bag page.","bad"); }
         await Promise.all([refresh("expenses"),refresh("ingredients")]); bk.remove();
         toast((items.length?"Expense saved · stock updated":"Expense saved")+(isOwner()?"":" · waiting for approval"),"ok");
+        if(saved && isOwner() && isSalaryCat(cat.value)) payWeekLinkModal(saved);
       }catch(e){ toast(e.message,"bad"); }
     }},"Save expense")]});
 }
@@ -7637,6 +7720,7 @@ function quickExpense(){
           await Promise.all([refresh("expenses"),refresh("ingredients")]); back.remove();
           toast((items.length?"Expense saved · stock updated":"Expense saved")+(isOwner()?"":" · waiting for approval"),"ok");
           if(State.section==="pos"||State.section==="apphome") go(State.section);
+          if(saved && isOwner() && isSalaryCat(X.cat)) payWeekLinkModal(saved);
         }catch(e){ ev.target.disabled=false; toast(e.message,"bad"); }
       }));
   }
@@ -7693,7 +7777,8 @@ function editExpense(e, opts={}){
         if(State.acct.installed||src.value==="Advance"){ const p=(State.data.partners||[]).find(x=>x.id===partner.value); const withP=["Personal","Advance"].includes(src.value)&&p;
           row.partner_id = withP ? p.id : null; row.partner_name = withP ? p.name : null; }
         if(State.v>=11){ const items=pe?pe.getItems():[]; row.purchase_items=items; row.needs_items=isStockCategory(cat.value) && !items.length && !!e?.needs_items; }
-        try{ e?await upd("expenses",e.id,row):await ins("expenses",row); await Promise.all([refresh("expenses"),refresh("ingredients")]); bk.remove(); if(State.section==="expenses") go("expenses"); toast("Expense saved","ok"); }
+        try{ const saved=e?await upd("expenses",e.id,row):await ins("expenses",row); await Promise.all([refresh("expenses"),refresh("ingredients")]); bk.remove(); if(State.section==="expenses") go("expenses"); toast("Expense saved","ok");
+          if(saved && isOwner() && isSalaryCat(row.category) && !linkedRunsOf(saved.id).length) payWeekLinkModal(saved); }
         catch(err){ toast(err.message,"bad"); }
       }},"Save expense")]});
 }
