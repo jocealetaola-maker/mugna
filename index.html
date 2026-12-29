@@ -1637,16 +1637,20 @@ function getSortState(key, defaultCol="date", defaultAsc=false) {
   return TableSortState[key];
 }
 
+// onUpdate runs on every letter: it must redraw only the results, never this box
+// (go(section) here would replace the box, so the phone keyboard closes after one letter)
 function renderTableControls(key, placeholder="Search entries...", onUpdate=()=>{}) {
   const state = getSortState(key);
+  let soon = null;   // wait for a short pause, so a long list can't slow the typing down on a phone
   const input = el("input", {
     class: "input",
     style: "max-width:300px; padding:6px 12px; font-size:13.5px;",
     placeholder: placeholder,
-    value: state.filter || "",
+    value: state.typed || "",
     oninput: (e) => {
-      state.filter = e.target.value.toLowerCase();
-      onUpdate();
+      state.typed = e.target.value;
+      state.filter = state.typed.trim().toLowerCase();
+      clearTimeout(soon); soon = setTimeout(onUpdate, 120);
     }
   });
   return el("div", { class: "table-filter-bar" }, input);
@@ -3207,11 +3211,13 @@ function renderShifts(root){
   
   let rawRows = [...(State.data.shifts || []), ...(State.v>=6?allOwnerShifts():[])];
   let rangeFiltered = filterByDateRange(rawRows, "time_in", DateRanges.staff);
-  root.append(renderTableControls("shifts", "Search shifts by name...", () => go("shifts")));
-
+  const results=el("div",{});
+  root.append(renderTableControls("shifts", "Search shifts by name...", drawResults), results);
+  function drawResults(){
+  results.innerHTML="";
   let rows = applySortAndFilter(rangeFiltered, "shifts", ["name", "shift_date"], "time_in");
 
-  if(!rows.length){root.append(el("div",{class:"empty"},el("div",{class:"big"},"⏱️"),el("div",{},"No shifts logged in this date range.")));}
+  if(!rows.length){results.append(el("div",{class:"empty"},el("div",{class:"big"},"⏱️"),el("div",{},"No shifts logged in this date range.")));}
   else{
     const tw=el("div",{class:"tbl-wrap card",style:"padding:0"});
     const t=el("table"); 
@@ -3248,8 +3254,10 @@ function renderShifts(root){
     const totH=rows.reduce((a,s)=> a + (s.time_out&&!s.virtual? (new Date(s.time_out)-new Date(s.time_in))/3.6e6 : 0),0);
     t.append(tb);
     t.append(el("tfoot",{},el("tr",{}, el("td",{colspan:"4",style:"font-weight:700"},`${rows.length} shift(s)`), el("td",{class:"num",style:"font-weight:700"},totH.toFixed(2)), el("td",{}))));
-    tw.append(t); root.append(tw);
+    tw.append(t); results.append(tw);
   }
+  }
+  drawResults();
 
   root.append(el("div",{class:"tear"}));
   const lhead=el("div",{class:"section-head"}, el("h2",{},"Handover Notes Log"), el("button",{class:"btn btn-brass btn-sm",onclick:()=>editLogEntry()},"+ Add Entry"));
@@ -7209,16 +7217,19 @@ function renderExpenses(root){
   if(EXP_F.status!=="all" && EXP_F.status!=="approved") payRows=[];
   if(isOwner() && (EXP_F.cat==="all"||isSalaryCat(EXP_F.cat)) && EXP_F.partner==="all"){ const strip=salaryStrip(payRows, rawRows.filter(e=>isSalaryCat(e.category)&&approvedExpense(e))); if(strip) root.append(strip); }
   rawRows=[...rawRows,...payRows];
-  root.append(renderTableControls("expenses","Search expenses...",()=>go("expenses")));
+  const results=el("div",{});
+  root.append(renderTableControls("expenses","Search expenses...",drawResults), results);
+  function drawResults(){
+  results.innerHTML="";
   const rows=applySortAndFilter(rawRows,"expenses",["description","supplier","category","source","amount","status"],"spent_at");
-  if(!rows.length){ root.append(el("div",{class:"empty"},el("div",{class:"big"},"💸"),(State.data.expenses||[]).length?"No expenses match these filters.":"No expenses recorded yet.")); return; }
+  if(!rows.length){ results.append(el("div",{class:"empty"},el("div",{class:"big"},"💸"),(State.data.expenses||[]).length?"No expenses match these filters.":"No expenses recorded yet.")); return; }
   const tw=el("div",{class:"tbl-wrap card",style:"padding:0"}), t=el("table");
   const th=(l,c)=>makeSortableTh(l,c,"expenses",()=>go("expenses"));
   const canBulk=isOwner() && State.v>=30;
   for(const id of [...EXP_SEL]) if(!(State.data.expenses||[]).some(e=>e.id===id)) EXP_SEL.delete(id);
   const realRows=rows.filter(r=>!r._pay);
   const bulkBox=el("div",{}), drawBulk=()=>{ bulkBox.innerHTML=""; bulkBox.append(expBulkBar(realRows,()=>go("expenses"))); };
-  if(canBulk){ drawBulk(); root.append(bulkBox); }
+  if(canBulk){ drawBulk(); results.append(bulkBox); }
   const allOn=realRows.length>0 && realRows.every(r=>EXP_SEL.has(r.id));
   t.append(el("thead",{},el("tr",{},canBulk?el("th",{style:"width:34px"},el("input",{type:"checkbox",checked:allOn,"aria-label":"Select all shown",onchange:e=>{ realRows.forEach(r=>e.target.checked?EXP_SEL.add(r.id):EXP_SEL.delete(r.id)); go("expenses"); }})):null,th("Date","spent_at"),th("Supplier","supplier"),th("Description","description"),th("Category","category"),th("Paid from","source"),th("Status","status"),th("Amount","amount"),el("th",{},""))));
   const tb=el("tbody");
@@ -7252,7 +7263,9 @@ function renderExpenses(root){
   });
   const live=rows.filter(approvedExpense);
   t.append(tb, el("tfoot",{},el("tr",{}, el("td",{colspan:canBulk?"7":"6",style:"font-weight:700"},`${rows.length} shown · ${live.length} approved (total is approved only)`+(rows.some(r=>r._pay)?` · includes ${peso(rows.filter(r=>r._pay).reduce((a,r)=>a+Number(r.amount||0),0))} salary from Payroll`:"")), el("td",{class:"num",style:"font-weight:700"},peso(live.reduce((a,e)=>a+Number(e.amount||0),0))), el("td",{}))));
-  tw.append(t); root.append(tw);
+  tw.append(t); results.append(tw);
+  }
+  drawResults();
 }
 /* ============================================================
    INGREDIENT PURCHASES (v11): "What did you buy?" on expenses
@@ -8187,7 +8200,10 @@ function renderInventory(root){
     el("div",{class:"kbar"}, el("button",{class:"btn btn-ghost btn-sm",onclick:()=>openSection("stockcount")},"📋 Count stock"),
       isOwner()?el("button",{class:"btn btn-brass btn-sm",onclick:()=>editIngredient()},"+ Ingredient"):null)));
   if(!State.data.ingredients.length){ root.append(el("div",{class:"empty"},el("div",{class:"big"},"📦"),"No ingredients yet. Add them with what you pay per pack.")); return; }
-  root.append(renderTableControls("inventory","Search stock...",()=>go("inventory")));
+  const results=el("div",{});
+  root.append(renderTableControls("inventory","Search stock...",drawResults), results);
+  function drawResults(){
+  results.innerHTML="";
   const ings=applySortAndFilter(State.data.ingredients,"inventory",["name","unit"],"name");
   const low=new Set(lowStockList().map(x=>x.i.id));
   const t=el("table"), th=(l,c)=>makeSortableTh(l,c,"inventory",()=>go("inventory"));
@@ -8207,7 +8223,9 @@ function renderInventory(root){
         isOwner()?el("button",{class:"iconbtn",title:"Delete",onclick:()=>confirmDel(i.name,async()=>{await del("ingredients",i.id);await refresh("ingredients");go("inventory");})},"🗑"):null))));
   });
   t.append(tb, el("tfoot",{},el("tr",{},el("td",{colspan:"4",style:"font-weight:700"},"Total stock value"),el("td",{class:"num",style:"font-weight:700"},peso(stockValue())),el("td",{}))));
-  root.append(el("div",{class:"card",style:"padding:0;overflow:hidden"},el("div",{class:"tbl-wrap"},t)));
+  results.append(el("div",{class:"card",style:"padding:0;overflow:hidden"},el("div",{class:"tbl-wrap"},t)));
+  }
+  drawResults();
 }
 const peso4 = n => { const v=Number(n)||0; return "₱"+v.toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:v<1?4:2}); };
 
